@@ -1,4 +1,4 @@
-# Project Plan — JellyTrailer (Jellyfin trailer plugin)
+# Project Plan — Local Trailers (Jellyfin trailer plugin)
 
 **Project:** Jellyfin plugin that automatically finds, downloads and converts trailers for movies, series and seasons.
 **Date:** 2026-12-18
@@ -27,7 +27,7 @@
 | 14 | Type fallback | **Trailer → Teaser** (no Clips/Featurettes) |
 | 15 | Auto-refresh | **Configurable** (default on): plugin triggers library/item refresh after download |
 | 16 | TMDB API key | User **already has one**; goes in plugin config field |
-| 17 | Name | **JellyTrailer** (assembly `Jellyfin.Plugin.JellyTrailer`, generate unique GUID) |
+| 17 | Name | **Local Trailers** (repo `adrighem/jellyfin-localtrailers`, assembly `Jellyfin.Plugin.LocalTrailers`, generate unique GUID). Renamed 2026-12-19 from "JellyTrailer": collision with existing `fl4pj4ck/JellyTrailers` (same niche, near-identical name); "Local Trailers" matches Jellyfin's own terminology and the official "Local Intros" plugin pattern |
 
 ---
 
@@ -42,7 +42,7 @@ A Jellyfin 12.x plugin that:
 5. Avoids duplicate downloads (target-exists check + state store).
 6. Logs quietly; debug mode for troubleshooting.
 
-**Consumption:** Jellyfin indexes `trailers/` files as Local Trailer; official clients (web, Android TV, Swiftfin) show a native Trailer button on the item detail page — no plugin needed. Cinema Mode pre-roll = separate community plugin (CherryFloors); JellyTrailer stays file-placement only.
+**Consumption:** Jellyfin indexes `trailers/` files as Local Trailer; official clients (web, Android TV, Swiftfin) show a native Trailer button on the item detail page — no plugin needed. Cinema Mode pre-roll = separate community plugin (CherryFloors); Local Trailers stays file-placement only.
 
 **Out of scope for v1:**
 - Metadata scrapers other than TMDB (design for extensibility, but TMDB first).
@@ -55,7 +55,7 @@ A Jellyfin 12.x plugin that:
 ## 3. Architecture
 
 ```
-Jellyfin.Plugin.JellyTrailer/
+Jellyfin.Plugin.LocalTrailers/
 ├── Plugin.cs                    # BasePlugin<PluginConfiguration>, unique GUID
 ├── PluginConfiguration.cs       # all settings (see Phase 2)
 ├── configPage.html              # dashboard config UI (IHasWebPages)
@@ -102,11 +102,11 @@ Item (movie/series/season)
 - **Acceptance:** test server reachable, dependencies installed, key works (`curl` TMDB videos endpoint); trailer notation verified (button + season detection).
 
 ### Phase 1 — Plugin scaffold
-- [ ] Clone `jellyfin/jellyfin-plugin-template`; project `Jellyfin.Plugin.JellyTrailer`.
+- [ ] Clone `jellyfin/jellyfin-plugin-template`; project `Jellyfin.Plugin.LocalTrailers`.
 - [ ] csproj: `net10.0`, Jellyfin NuGet references pinned to stable **12.0.0** (Jellyfin.Controller/Jellyfin.Model; no rc pins); `build.yaml` + `manifest.json` (targetAbi `12.0.0.0`, category General, license GPL-3.0).
-- [ ] `Plugin.cs` (BasePlugin, GUID, Name "JellyTrailer"), `PluginConfiguration.cs`, empty configPage.
+- [ ] `Plugin.cs` (BasePlugin, GUID, Name "Local Trailers"), `PluginConfiguration.cs`, empty configPage.
 - [ ] Verify 12.x plugin interfaces against template: `IHasWebPages`, `IScheduledTask`, `ILibraryPostScanTask`, plugin data folder API name.
-- [ ] Check "JellyTrailer" name collision (GitHub/NuGet) before locking decision 17.
+- [x] Name collision check done (2026-12-19): `fl4pj4ck/JellyTrailers` exists (same niche, near-identical name) → renamed to **Local Trailers**; no collision found for that name (Jellyfin org search: 0 results; official "Local Intros" plugin sets the naming pattern).
 - [ ] Build + install on test server (`plugins/` folder or local dll path); plugin appears in dashboard.
 - **Acceptance:** plugin loads, appears in Dashboard → Plugins, no errors in log.
 
@@ -168,10 +168,10 @@ Item (movie/series/season)
   3. Otherwise: process.
 - [ ] `TrailerStateStore`: JSON in `DataFolderPath` — per item: id, tmdbId, title, language, profile, status (done/failed/skipped), attempts, last error, timestamp. Migration-friendly (versioned schema).
 - [ ] **Trigger 1:** `ILibraryPostScanTask` — runs after every scan (incl. manual "Scan All Libraries"); filter on `EnabledLibraries`; process only new/changed items (state store).
-- [ ] **Trigger 2:** `IScheduledTask` "JellyTrailer: Download missing trailers" — default trigger daily; manual run processes all missing items; show progress + summary (X downloaded, Y skipped, Z failed).
+- [ ] **Trigger 2:** `IScheduledTask` "Local Trailers: Download missing trailers" — default trigger daily; manual run processes all missing items; show progress + summary (X downloaded, Y skipped, Z failed).
 - [ ] **Trigger 3:** `TrailerApiController`:
-  - `POST /JellyTrailer/Process/{itemId}` (?force=true optional)
-  - `POST /JellyTrailer/ProcessLibrary/{libraryId}`
+  - `POST /LocalTrailers/Process/{itemId}` (?force=true optional)
+  - `POST /LocalTrailers/ProcessLibrary/{libraryId}`
   - Admin-only authorization.
 - [ ] Concurrency: `MaxConcurrency` (default 1) semaphore over downloads + transcodes.
 - [ ] Auto-refresh (configurable, default on): after placing file, trigger refresh of the relevant item/library so Jellyfin indexes the trailer (Trailer button / Cinema Mode usable). Prefer per-item refresh over full library rescan.
@@ -180,7 +180,7 @@ Item (movie/series/season)
 - **Acceptance:** new movie → auto trailer in `trailers/`; second scan does nothing; force API works; series/seasons per decision.
 
 ### Phase 7 — Logging & debug
-- [ ] Central `ILogger` per component; category `Jellyfin.Plugin.JellyTrailer.*`.
+- [ ] Central `ILogger` per component; category `Jellyfin.Plugin.LocalTrailers.*`.
 - [ ] **Normal (DebugMode=false):** only Info for successes + Warning for recurring problems; no per-item spam on large scans (summary per run in task output).
 - [ ] **DebugMode=true:** Debug/Trace: TMDB requests/responses, exact yt-dlp/ffmpeg commands + stdout/stderr, per-step timings; separate debug log file `DataFolderPath/logs/debug-<date>.log`.
 - [ ] Errors always Error-level + list of failed items in state store; "Errors" section in configPage (last N errors + retry button?).
@@ -202,7 +202,7 @@ Item (movie/series/season)
 - [ ] End-to-end integration test on test server (1 movie + 1 series, both profiles).
 - [ ] GitHub Actions CI (template workflow): build + zip + release on tag; `manifest.json` in repo (own catalog URL, GPLv3).
 - [ ] README.md (English): features, installation (repository URL + manual), dependencies, configuration, consumption (native Trailer button + optional Cinema Mode plugin), troubleshooting, FAQ, license, uninstall note (downloaded files stay in library).
-- [ ] CHANGELOG.md + release title naming the server line (e.g. "JellyTrailer 1.0.0.0 — for Jellyfin 12.x").
+- [ ] CHANGELOG.md + release title naming the server line (e.g. "Local Trailers 1.0.0.0 — for Jellyfin 12.x").
 - [ ] Optional later: submit to official Jellyfin plugin catalog (repo.jellyfin.org).
 - **Acceptance:** fresh machine → add repository → install → configure → trailers appear; CI produces releases.
 
@@ -232,7 +232,7 @@ Item (movie/series/season)
 1. **Season trailer detection:** Jellyfin docs list `Season X/trailers/` as supported extras location → season notation documented. Still verify (Phase 0) whether the Cinema Mode plugin plays season/episode trailers (its docs are movie-focused); fallback: series-level `trailers/`.
 2. **EAC3 experimental:** check ffmpeg build on target host; if unavailable → default profile automatically falls back to HEVC+AC3 with warning.
 3. **State store format:** JSON v1 (simple); SQLite only if needed.
-4. **Repo owner:** GitHub namespace of user still to be named (placeholder `<owner>/JellyTrailer`).
+4. **Repo owner:** resolved — `adrighem/jellyfin-localtrailers` (renamed from `JellyTrailer` on 2026-12-19; collaborator `bolderbast` with push access).
 5. **CRF quality defaults:** proposal 20 (x265) / 23 (x264); finalize in Phase 2.
 
 ---
@@ -242,7 +242,7 @@ Item (movie/series/season)
 | Risk | Impact | Mitigation |
 |---|---|---|
 | yt-dlp fails (geo-blocked, age-restricted, removed, YouTube changes) | no trailer | error state + retry on next run; optional cookies config; keep yt-dlp up to date; clear error log |
-| Cinema Mode pre-roll = third-party plugin (CherryFloors) | pre-roll breaks if plugin drops 12.x | JellyTrailer = file placement only; native Trailer button independent; README documents optional dependency |
+| Cinema Mode pre-roll = third-party plugin (CherryFloors) | pre-roll breaks if plugin drops 12.x | Local Trailers = file placement only; native Trailer button independent; README documents optional dependency |
 | EAC3 encoder experimental/missing | conversion fails | profile fallback HEVC+AC3 + warning in log/UI |
 | HEVC transcode slow on weak hardware | long runs | MaxConcurrency, Copy profile, HW options, scheduled task at night |
 | TMDB rate limits | discovery fails | backoff + minimal delays + cache |

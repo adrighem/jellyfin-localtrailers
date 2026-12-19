@@ -1,4 +1,4 @@
-# JellyTrailer
+# Local Trailers
 
 Jellyfin plugin that finds, downloads and converts trailers (movies, series, seasons) via TMDB + yt-dlp, and stores them as Jellyfin local trailers (`trailers/` folder next to the media).
 
