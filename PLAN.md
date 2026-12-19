@@ -1,0 +1,259 @@
+# Project Plan — JellyTrailer (Jellyfin trailer plugin)
+
+**Project:** Jellyfin plugin that automatically finds, downloads and converts trailers for movies, series and seasons.
+**Date:** 2026-12-18
+**Status:** requirements locked via product Q&A (3 batches); ready to build.
+**Language:** all code, comments, UI strings, commits and repo documentation in **English**.
+
+---
+
+## 1. Locked decisions
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Target | **Jellyfin 12.x minimum** (current stable: 12.4, .NET 10, targetAbi `12.0.0.0`, TFM `net10.0`) |
+| 2 | File notation | **`trailers/` folder**, any filename (first = `Trailer.mkv`, then `Trailer (2).mkv`, …) — Jellyfin detects anything in `trailers/` as Local Trailer |
+| 3 | End goal | **Local files** in `trailers/` → Jellyfin indexes as Local Trailer → native **Trailer button** on item detail page (web/Android TV/Swiftfin) + optional Cinema Mode plugin pre-roll |
+| 4 | Season trailers | **Per season: trailer of episode 1** of that season (TMDB: `/tv/{id}/season/{n}/episode/1/videos`) |
+| 5 | Language fallback | Order: preferred language → **English** → first available |
+| 6 | Downloader | **yt-dlp only** (no YoutubeExplode fallback); yt-dlp + ffmpeg are host requirements |
+| 7 | Download quality | **Best available** (yt-dlp `bv*+ba/b`, merge to mkv) |
+| 8 | Transcode | **Presets**: `HEVC+EAC3` (default, `-strict experimental`), `HEVC+AC3` (safe), `Copy/Remux` (stream copy). Audio copy when source is already compatible |
+| 9 | HW transcode | **Configurable, default software** (libx265); options NVENC/QSV/VAAPI |
+| 10 | On-demand | **Scheduled task** (manual run + "all missing") + **REST API** (per item / per library, force flag) |
+| 11 | License | **GPL-3.0** |
+| 12 | Library scope | **Selectable** (list in config), default all movie/series libraries |
+| 13 | Trailers per item | **Default 1 per item, configurable** (max per movie/series/season; multiple = `Trailer.mkv`, `Trailer (2).mkv`, …; native button plays first, rest via Next) |
+| 14 | Type fallback | **Trailer → Teaser** (no Clips/Featurettes) |
+| 15 | Auto-refresh | **Configurable** (default on): plugin triggers library/item refresh after download |
+| 16 | TMDB API key | User **already has one**; goes in plugin config field |
+| 17 | Name | **JellyTrailer** (assembly `Jellyfin.Plugin.JellyTrailer`, generate unique GUID) |
+
+---
+
+## 2. Goal & scope
+
+A Jellyfin 12.x plugin that:
+
+1. Finds the matching trailer for every movie, series and season via TMDB (TMDB ID from Jellyfin metadata).
+2. Downloads it with yt-dlp (best quality) and stores it as `<mediafolder>/trailers/Trailer.mkv`.
+3. Converts it to a chosen profile (default HEVC+EAC3) via ffmpeg.
+4. Triggers on: new content / library scan (`ILibraryPostScanTask`), scheduled task, and on-demand (REST API).
+5. Avoids duplicate downloads (target-exists check + state store).
+6. Logs quietly; debug mode for troubleshooting.
+
+**Consumption:** Jellyfin indexes `trailers/` files as Local Trailer; official clients (web, Android TV, Swiftfin) show a native Trailer button on the item detail page — no plugin needed. Cinema Mode pre-roll = separate community plugin (CherryFloors); JellyTrailer stays file-placement only.
+
+**Out of scope for v1:**
+- Metadata scrapers other than TMDB (design for extensibility, but TMDB first).
+- Pushing trailers as Jellyfin "extras" via API (file detection suffices).
+- UI buttons on item pages (plugins cannot change client UI; dashboard only). The native Trailer button on the item detail page already exists; hover trailer previews on list cards are separate community plugins (HoverTrailer, Media Preview) — out of scope.
+- Video types other than Trailer/Teaser.
+
+---
+
+## 3. Architecture
+
+```
+Jellyfin.Plugin.JellyTrailer/
+├── Plugin.cs                    # BasePlugin<PluginConfiguration>, unique GUID
+├── PluginConfiguration.cs       # all settings (see Phase 2)
+├── configPage.html              # dashboard config UI (IHasWebPages)
+├── Services/
+│   ├── TrailerDiscoveryService  # TMDB: fetch videos, filter, sort (language + type)
+│   ├── TrailerDownloadService  # yt-dlp process runner → temp/buffer folder
+│   ├── TrailerConvertService   # ffmpeg process runner → profile/presets
+│   └── TrailerPipeline         # orchestration: discover→download→convert→place→mark
+├── Tasks/
+│   ├── TrailerLibraryPostScan  # ILibraryPostScanTask (new content + scans)
+│   └── TrailerScheduledTask   # IScheduledTask (daily + manual "run all missing")
+├── Api/
+│   └── TrailerApiController    # REST: POST process/{itemId}, process-library/{libraryId}, force
+└── State/
+    └── TrailerStateStore       # status JSON in DataFolderPath: done/failed/skipped/attempts
+```
+
+**External dependencies (host):** `yt-dlp`, `ffmpeg` (in PATH or configured path). TMDB v3 API key (config).
+
+**Data flow per item:**
+```
+Item (movie/series/season)
+  → read ProviderIds["Tmdb"] (missing? → skip + log)
+  → TMDB videos: movie /movie/{id}/videos · series /tv/{id}/videos · season /tv/{id}/season/{n}/episode/1/videos
+  → filter type (Trailer→Teaser) + language order (preferred → en → first)
+  → YouTube ID → yt-dlp download (best quality, temp/buffer)
+  → ffmpeg convert per profile (temp output)
+  → atomically move to <mediafolder>/trailers/Trailer.mkv
+  → update state store
+  → (configurable) trigger library refresh
+```
+
+---
+
+## 4. Phases
+
+### Phase 0 — Preparation (environment)
+- [ ] Run test Jellyfin **12.x** (Docker: `jellyfin/jellyfin:latest`) with a small test library (2–3 movies, 1 series with 2 seasons).
+- [ ] `.NET 10 SDK` on dev machine.
+- [ ] Install `yt-dlp` + `ffmpeg` on test server; check `ffmpeg -encoders | grep eac3` (experimental?).
+- [ ] TMDB v3 API key ready (user already has one).
+- [ ] Generate unique plugin GUID (`guid -v` / online generator), **never reuse**.
+- [ ] Verify notation on test server: `trailers/Trailer.mkv` → native Trailer button (web + one TV client); `Season X/trailers/` detection; Cinema Mode plugin (CherryFloors) behavior with season trailers.
+- **Acceptance:** test server reachable, dependencies installed, key works (`curl` TMDB videos endpoint); trailer notation verified (button + season detection).
+
+### Phase 1 — Plugin scaffold
+- [ ] Clone `jellyfin/jellyfin-plugin-template`; project `Jellyfin.Plugin.JellyTrailer`.
+- [ ] csproj: `net10.0`, Jellyfin NuGet references pinned to stable **12.0.0** (Jellyfin.Controller/Jellyfin.Model; no rc pins); `build.yaml` + `manifest.json` (targetAbi `12.0.0.0`, category General, license GPL-3.0).
+- [ ] `Plugin.cs` (BasePlugin, GUID, Name "JellyTrailer"), `PluginConfiguration.cs`, empty configPage.
+- [ ] Verify 12.x plugin interfaces against template: `IHasWebPages`, `IScheduledTask`, `ILibraryPostScanTask`, plugin data folder API name.
+- [ ] Check "JellyTrailer" name collision (GitHub/NuGet) before locking decision 17.
+- [ ] Build + install on test server (`plugins/` folder or local dll path); plugin appears in dashboard.
+- **Acceptance:** plugin loads, appears in Dashboard → Plugins, no errors in log.
+
+### Phase 2 — Configuration & dashboard UI
+- [ ] `PluginConfiguration` fields:
+  - `TmdbApiKey` (string)
+  - `PreferredLanguages` (ordered list, default `["nl","en"]`)
+  - `MaxTrailersPerItem` (int, default 1)
+  - `TranscodeProfile` (enum: `HevcEac3` default, `HevcAc3`, `Copy`)
+  - `HardwareAcceleration` (enum: `None` default, `Nvenc`, `Qsv`, `Vaapi`)
+  - `AutoRefreshLibrary` (bool, default true)
+  - `EnabledLibraries` (list of library GUIDs; empty = all)
+  - `YtDlpPath`, `FfmpegPath` (default: PATH)
+  - `YtDlpCookiesFile` (optional → `--cookies`; age/geo-restricted trailers)
+  - `DebugMode` (bool, default false)
+  - `MaxConcurrency` (int, default 1)
+- [ ] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning.
+- [ ] Test config save/load + reload.
+- **Acceptance:** all settings persist; changes take effect immediately in pipeline.
+
+### Phase 3 — Trailer discovery (TMDB)
+- [ ] `TrailerDiscoveryService`:
+  - TMDB id from `item.ProviderIds`; missing → skip + Info log.
+  - Movies: `GET /movie/{tmdbId}/videos`; Series: `GET /tv/{tmdbId}/videos`; Seasons: `GET /tv/{seriesId}/season/{n}/episode/1/videos`.
+  - Filter: `type == "Trailer"`, else `"Teaser"` (no Clip/Featurette).
+  - Sort by language order: first match in `PreferredLanguages`, then `"en"`, then first available.
+  - Output: YouTube `key`, title, language, site, publishedAt.
+  - Season ep-1 videos often empty: skip + log (`skipped-no-trailer`); no series fallback (keeps decision 4 semantics).
+- [ ] Rate-limit handling: exponential backoff on 429; minimal delay between items.
+- [ ] Unit tests: language sorting, type filter, missing TMDB id (mock HTTP).
+- **Acceptance:** correct YouTube ID delivered for known movie/series/season per language preference; no trailer → clean skip.
+
+### Phase 4 — Download (yt-dlp)
+- [ ] `TrailerDownloadService`: `Process.Start("yt-dlp", args)`, no shell injection (args as array).
+  - `--no-playlist --quiet --newline -f "bv*+ba/b" --merge-output-format mkv -o "<temp>/<id>.%(ext)s" "https://www.youtube.com/watch?v=<key>"`
+  - Per-download timeout (default 10 min) + CancellationToken.
+- [ ] Download to **temp/buffer folder** (plugin `DataFolderPath/trailers-tmp` or OS temp).
+- [ ] yt-dlp missing → clear Error + task fails gracefully (no crash).
+- [ ] Unit/integration test with a real YouTube trailer on test server.
+- **Acceptance:** trailer as mkv in buffer; missing binary gives usable error message.
+
+### Phase 5 — Conversion (ffmpeg)
+- [ ] `TrailerConvertService` with profiles:
+  - `HevcEac3` (default): `-c:v libx265 -crf <quality> -c:a eac3 -b:a 640k -strict experimental`
+  - `HevcAc3` (safe): `-c:v libx265 -c:a ac3 -b:a 640k`
+  - `Copy`: `-c copy -map 0` (remux to mkv; no quality loss, no re-encode)
+  - Audio-copy sub-option: if source audio is already EAC3/AC3 and profile allows → `-c:a copy`.
+  - HW: `HardwareAcceleration` → `-hwaccel <type> -c:v hevc_nvenc/qsv/vaapi` instead of libx265; fall back to software on failure (log warning).
+  - x265 flags: `-pix_fmt yuv420p` + preset; `eac3` encoder native in modern ffmpeg (`-strict experimental` harmless); keep per-host encoder check.
+- [ ] Output to temp, then **atomic rename** to target path (no half files in scans). Buffer in plugin data dir may be a different filesystem → `File.Move` throws across volumes: write temp inside target movie folder (hidden) or fall back to copy+delete.
+- [ ] Clean up original buffer after success; on error keep buffer until debug analysis (default: clean up).
+- [ ] Errors: ffmpeg missing, encoder unavailable (EAC3 experimental!), disk full, permissions.
+- **Acceptance:** output = valid MKV with HEVC video + EAC3 audio; playable in Jellyfin; Copy profile preserves source quality.
+
+### Phase 6 — Orchestration, triggers & skip logic
+- [ ] `TrailerPipeline`: discover → download → convert → place → state. Per item:
+  1. Target file `<mediafolder>/trailers/Trailer.mkv` exists → **skip** (Info log).
+  2. State store: item already processed (same profile/language?) → skip; failed → retry up to max (default 3).
+  3. Otherwise: process.
+- [ ] `TrailerStateStore`: JSON in `DataFolderPath` — per item: id, tmdbId, title, language, profile, status (done/failed/skipped), attempts, last error, timestamp. Migration-friendly (versioned schema).
+- [ ] **Trigger 1:** `ILibraryPostScanTask` — runs after every scan (incl. manual "Scan All Libraries"); filter on `EnabledLibraries`; process only new/changed items (state store).
+- [ ] **Trigger 2:** `IScheduledTask` "JellyTrailer: Download missing trailers" — default trigger daily; manual run processes all missing items; show progress + summary (X downloaded, Y skipped, Z failed).
+- [ ] **Trigger 3:** `TrailerApiController`:
+  - `POST /JellyTrailer/Process/{itemId}` (?force=true optional)
+  - `POST /JellyTrailer/ProcessLibrary/{libraryId}`
+  - Admin-only authorization.
+- [ ] Concurrency: `MaxConcurrency` (default 1) semaphore over downloads + transcodes.
+- [ ] Auto-refresh (configurable, default on): after placing file, trigger refresh of the relevant item/library so Jellyfin indexes the trailer (Trailer button / Cinema Mode usable). Prefer per-item refresh over full library rescan.
+- [ ] Re-entrancy guard: auto-refresh re-triggers the post-scan task → guard against concurrent runs; state written before refresh.
+- [ ] Season logic: for each season of a series → episode-1 trailer; location: `<series>/Season X/trailers/Trailer.mkv`? or `<series>/trailers/`? **Verify how Jellyfin detects season-level trailers** (Phase 0 research; else series-level as fallback).
+- **Acceptance:** new movie → auto trailer in `trailers/`; second scan does nothing; force API works; series/seasons per decision.
+
+### Phase 7 — Logging & debug
+- [ ] Central `ILogger` per component; category `Jellyfin.Plugin.JellyTrailer.*`.
+- [ ] **Normal (DebugMode=false):** only Info for successes + Warning for recurring problems; no per-item spam on large scans (summary per run in task output).
+- [ ] **DebugMode=true:** Debug/Trace: TMDB requests/responses, exact yt-dlp/ffmpeg commands + stdout/stderr, per-step timings; separate debug log file `DataFolderPath/logs/debug-<date>.log`.
+- [ ] Errors always Error-level + list of failed items in state store; "Errors" section in configPage (last N errors + retry button?).
+- [ ] Failed items retried automatically on next run (max attempts).
+- **Acceptance:** main log quiet during normal use; debug mode gives full troubleshooting context.
+
+### Phase 8 — Robustness & edge cases
+- [ ] Item without TMDB id → skip + log.
+- [ ] No trailer/teaser in configured languages → skip + log (state: skipped-no-trailer).
+- [ ] User-placed `trailers/Trailer.mkv` → do not overwrite (unless force via API).
+- [ ] Renaming/moving movies: state key on **Tmdb id + library**, not on path (survives renames).
+- [ ] Disk full/permissions/missing binaries → clean errors.
+- [ ] Cancellation: task cancellable via dashboard; CancellationToken passed to processes.
+- [ ] Multi-season series: process all seasons (ep1 trailer per season).
+- [ ] Invalid TMDB key → clear Error on first use + task fail (not per item).
+
+### Phase 9 — Tests, packaging & publication
+- [ ] xUnit tests: language sorting, type filter, path notation, state store, profile choice (mocks for HTTP/processes).
+- [ ] End-to-end integration test on test server (1 movie + 1 series, both profiles).
+- [ ] GitHub Actions CI (template workflow): build + zip + release on tag; `manifest.json` in repo (own catalog URL, GPLv3).
+- [ ] README.md (English): features, installation (repository URL + manual), dependencies, configuration, consumption (native Trailer button + optional Cinema Mode plugin), troubleshooting, FAQ, license, uninstall note (downloaded files stay in library).
+- [ ] CHANGELOG.md + release title naming the server line (e.g. "JellyTrailer 1.0.0.0 — for Jellyfin 12.x").
+- [ ] Optional later: submit to official Jellyfin plugin catalog (repo.jellyfin.org).
+- **Acceptance:** fresh machine → add repository → install → configure → trailers appear; CI produces releases.
+
+---
+
+## 5. Priorities (v1 vs. later)
+
+| Item | v1 | Later |
+|---|---|---|
+| TMDB discovery movie + series + season (ep1) | ✅ | |
+| Language preference + EN fallback | ✅ | |
+| `trailers/Trailer.mkv` notation | ✅ | |
+| Presets HEVC+EAC3 / HEVC+AC3 / Copy + HW options | ✅ | more codecs |
+| Triggers: post-scan + scheduled task + REST API | ✅ | |
+| Debug mode + error report | ✅ | |
+| Skip existing + state store + retry | ✅ | |
+| Auto-refresh (configurable) | ✅ | |
+| GPL-3.0 + own repo/manifest | ✅ | official catalog |
+| Clip/Featurette types, more providers (Fanart/TVDB) | | ✅ |
+| Trailer as Jellyfin extra via API | | ✅ |
+| Multiple languages per item simultaneously | | ✅ |
+
+---
+
+## 6. Open points (small, resolve during build)
+
+1. **Season trailer detection:** Jellyfin docs list `Season X/trailers/` as supported extras location → season notation documented. Still verify (Phase 0) whether the Cinema Mode plugin plays season/episode trailers (its docs are movie-focused); fallback: series-level `trailers/`.
+2. **EAC3 experimental:** check ffmpeg build on target host; if unavailable → default profile automatically falls back to HEVC+AC3 with warning.
+3. **State store format:** JSON v1 (simple); SQLite only if needed.
+4. **Repo owner:** GitHub namespace of user still to be named (placeholder `<owner>/JellyTrailer`).
+5. **CRF quality defaults:** proposal 20 (x265) / 23 (x264); finalize in Phase 2.
+
+---
+
+## 7. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| yt-dlp fails (geo-blocked, age-restricted, removed, YouTube changes) | no trailer | error state + retry on next run; optional cookies config; keep yt-dlp up to date; clear error log |
+| Cinema Mode pre-roll = third-party plugin (CherryFloors) | pre-roll breaks if plugin drops 12.x | JellyTrailer = file placement only; native Trailer button independent; README documents optional dependency |
+| EAC3 encoder experimental/missing | conversion fails | profile fallback HEVC+AC3 + warning in log/UI |
+| HEVC transcode slow on weak hardware | long runs | MaxConcurrency, Copy profile, HW options, scheduled task at night |
+| TMDB rate limits | discovery fails | backoff + minimal delays + cache |
+| Half files in library | messy display | temp + atomic rename |
+| Jellyfin season trailer detection uncertain | season trailers not visible | verify in Phase 0; fallback series-level |
+| Legal: downloading trailers | depends on jurisdiction | personal use; no redistribution; README disclaimer |
+
+---
+
+## 8. Next concrete step
+
+1. Phase 0: test server (Jellyfin 12.x Docker) + .NET 10 SDK + yt-dlp/ffmpeg + EAC3 encoder check.
+2. Phase 1: scaffold + first build on test server.
+3. In parallel: verify trailer notation on test server (native Trailer button, season level, Cinema Mode plugin — open point #1).
