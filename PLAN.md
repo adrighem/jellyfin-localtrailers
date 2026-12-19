@@ -28,6 +28,7 @@
 | 15 | Auto-refresh | **Configurable** (default on): plugin triggers library/item refresh after download |
 | 16 | TMDB API key | User **already has one**; goes in plugin config field |
 | 17 | Name | **Local Trailers** (repo `adrighem/jellyfin-localtrailers`, assembly `Jellyfin.Plugin.LocalTrailers`, generate unique GUID). Renamed 2026-12-19 from "JellyTrailer": collision with existing `fl4pj4ck/JellyTrailers` (same niche, near-identical name); "Local Trailers" matches Jellyfin's own terminology and the official "Local Intros" plugin pattern |
+| 18 | Test environment | **No local Docker / no local Jellyfin server** (dev host = nspawn container `henk`). Server-side tests run in **GitHub Actions CI**: Jellyfin 12.x container on runner + fixture library + stubbed downloader. Live yt-dlp/TMDB checks from dev machine (residential IP). TV-client notation check later on real server. Toolchain (root): .NET 10 SDK via Microsoft `dotnet-install.sh` (no apt package on Debian sid) → `/usr/share/dotnet`; yt-dlp standalone binary → `/usr/local/bin` (self-update) |
 
 ---
 
@@ -94,8 +95,8 @@ Item (movie/series/season)
 
 ### Phase 0 — Preparation (environment)
 - Dev host = nspawn container on `henk`: **no Docker, no local Jellyfin server**. All server-side testing runs in GitHub Actions CI (GitHub-hosted runners are VMs with Docker available).
-- [ ] `.NET 10 SDK` on dev machine (build + unit tests only).
-- [ ] `yt-dlp` on dev machine for manual live download checks (residential IP; ffmpeg already present).
+- [ ] `.NET 10 SDK` on dev machine (build + unit tests only) — install as root via Microsoft `dotnet-install.sh` (no apt package on Debian sid) to `/usr/share/dotnet` + symlink `/usr/local/bin/dotnet`.
+- [ ] `yt-dlp` on dev machine for manual live download checks (residential IP; ffmpeg already present) — install as root: standalone binary → `/usr/local/bin/yt-dlp` (self-update via `yt-dlp -U`; apt 2026.12.12 as fallback).
 - [ ] EAC3 encoder check on the **deployment target** Jellyfin host (`ffmpeg -encoders | grep eac3`, experimental?) — not on the dev machine.
 - [ ] TMDB v3 API key ready (user already has one).
 - [ ] Generate unique plugin GUID (`guid -v` / online generator), **never reuse**.
