@@ -96,10 +96,10 @@ Item (movie/series/season)
 ### Phase 0 — Preparation (environment)
 - Dev host = nspawn container on `henk`: **no Docker, no local Jellyfin server**. All server-side testing runs in GitHub Actions CI (GitHub-hosted runners are VMs with Docker available).
 - [ ] `.NET 10 SDK` on dev machine (build + unit tests only) — install as root via Microsoft `dotnet-install.sh` (no apt package on Debian sid) to `/usr/share/dotnet` + symlink `/usr/local/bin/dotnet`.
-- [ ] `yt-dlp` on dev machine for manual live download checks (residential IP; ffmpeg already present) — install as root: standalone binary → `/usr/local/bin/yt-dlp` (self-update via `yt-dlp -U`; apt 2026.12.12 as fallback).
+- [x] `yt-dlp` on dev machine for manual live download checks (residential IP; ffmpeg already present) — done 2026-12-19 via apt (Debian unstable `yt-dlp 2026.12.12-1`, upgraded from 2026.10.26-1). Standalone-binary route (`/usr/local/bin/yt-dlp`, self-update via `yt-dlp -U`) deferred: apt package lags upstream, upgrade via apt when YouTube breaks.
 - [ ] EAC3 encoder check on the **deployment target** Jellyfin host (`ffmpeg -encoders | grep eac3`, experimental?) — not on the dev machine.
 - [ ] TMDB v3 API key ready (user already has one).
-- [ ] Generate unique plugin GUID (`guid -v` / online generator), **never reuse**.
+- [x] Generate unique plugin GUID (`guid -v` / online generator), **never reuse** — generated 2026-12-19: `e7823ea9-08bc-42ef-9eb4-558469c66827` (kernel: `/proc/sys/kernel/random/uuid`). Use this exact GUID in `Plugin.cs` and `manifest.json`.
 - [ ] Trailer notation verified via CI E2E job (Phase 9): `trailers/Trailer.mkv` indexed → item exposes local trailer via API; `Season X/trailers/` detection. Native Trailer button on a real TV client + Cinema Mode (CherryFloors) behavior: verify once later on the user's real server (not testable headless in CI).
 - **Acceptance:** SDK builds a hello-world plugin; TMDB key works (`curl` TMDB videos endpoint); GUID generated.
 
