@@ -1,0 +1,19 @@
+---
+name: "Local Trailers"
+guid: "e7823ea9-08bc-42ef-9eb4-558469c66827"
+version: "1.0.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+overview: "Download trailers for movies, series and seasons via TMDB and yt-dlp, stored as Jellyfin local trailers"
+description: >
+  Local Trailers finds the matching trailer for every movie, series and season
+  via TMDB, downloads it with yt-dlp, converts it with ffmpeg and stores it as
+  a Jellyfin local trailer in a trailers/ folder next to the media. Trailers
+  are playable via the native Trailer button on the item page and usable as
+  pre-roll by Cinema Mode plugins.
+category: "General"
+owner: "adrighem"
+artifacts:
+- "Jellyfin.Plugin.LocalTrailers.dll"
+changelog: >
+  changelog

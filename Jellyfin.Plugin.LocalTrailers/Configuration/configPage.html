@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Local Trailers</title>
+</head>
+<body>
+    <div id="LocalTrailersConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="LocalTrailersConfigForm">
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var LocalTrailersConfig = {
+                pluginUniqueId: 'e7823ea9-08bc-42ef-9eb4-558469c66827'
+            };
+
+            document.querySelector('#LocalTrailersConfigPage')
+                .addEventListener('pageshow', function() {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(LocalTrailersConfig.pluginUniqueId).then(function (config) {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#LocalTrailersConfigForm')
+                .addEventListener('submit', function(e) {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(LocalTrailersConfig.pluginUniqueId).then(function (config) {
+                    ApiClient.updatePluginConfiguration(LocalTrailersConfig.pluginUniqueId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+
+                e.preventDefault();
+                return false;
+            });
+        </script>
+    </div>
+</body>
+</html>
