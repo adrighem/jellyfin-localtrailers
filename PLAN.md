@@ -93,13 +93,14 @@ Item (movie/series/season)
 ## 4. Phases
 
 ### Phase 0 — Preparation (environment)
-- [ ] Run test Jellyfin **12.x** (Docker: `jellyfin/jellyfin:latest`) with a small test library (2–3 movies, 1 series with 2 seasons).
-- [ ] `.NET 10 SDK` on dev machine.
-- [ ] Install `yt-dlp` + `ffmpeg` on test server; check `ffmpeg -encoders | grep eac3` (experimental?).
+- Dev host = nspawn container on `henk`: **no Docker, no local Jellyfin server**. All server-side testing runs in GitHub Actions CI (GitHub-hosted runners are VMs with Docker available).
+- [ ] `.NET 10 SDK` on dev machine (build + unit tests only).
+- [ ] `yt-dlp` on dev machine for manual live download checks (residential IP; ffmpeg already present).
+- [ ] EAC3 encoder check on the **deployment target** Jellyfin host (`ffmpeg -encoders | grep eac3`, experimental?) — not on the dev machine.
 - [ ] TMDB v3 API key ready (user already has one).
 - [ ] Generate unique plugin GUID (`guid -v` / online generator), **never reuse**.
-- [ ] Verify notation on test server: `trailers/Trailer.mkv` → native Trailer button (web + one TV client); `Season X/trailers/` detection; Cinema Mode plugin (CherryFloors) behavior with season trailers.
-- **Acceptance:** test server reachable, dependencies installed, key works (`curl` TMDB videos endpoint); trailer notation verified (button + season detection).
+- [ ] Trailer notation verified via CI E2E job (Phase 9): `trailers/Trailer.mkv` indexed → item exposes local trailer via API; `Season X/trailers/` detection. Native Trailer button on a real TV client + Cinema Mode (CherryFloors) behavior: verify once later on the user's real server (not testable headless in CI).
+- **Acceptance:** SDK builds a hello-world plugin; TMDB key works (`curl` TMDB videos endpoint); GUID generated.
 
 ### Phase 1 — Plugin scaffold
 - [ ] Clone `jellyfin/jellyfin-plugin-template`; project `Jellyfin.Plugin.LocalTrailers`.
@@ -107,7 +108,7 @@ Item (movie/series/season)
 - [ ] `Plugin.cs` (BasePlugin, GUID, Name "Local Trailers"), `PluginConfiguration.cs`, empty configPage.
 - [ ] Verify 12.x plugin interfaces against template: `IHasWebPages`, `IScheduledTask`, `ILibraryPostScanTask`, plugin data folder API name.
 - [x] Name collision check done (2026-12-19): `fl4pj4ck/JellyTrailers` exists (same niche, near-identical name) → renamed to **Local Trailers**; no collision found for that name (Jellyfin org search: 0 results; official "Local Intros" plugin sets the naming pattern).
-- [ ] Build + install on test server (`plugins/` folder or local dll path); plugin appears in dashboard.
+- [ ] Build locally; load into CI test Jellyfin container (harness from Phase 9); plugin loads, no errors in log.
 - **Acceptance:** plugin loads, appears in Dashboard → Plugins, no errors in log.
 
 ### Phase 2 — Configuration & dashboard UI
@@ -145,7 +146,7 @@ Item (movie/series/season)
   - Per-download timeout (default 10 min) + CancellationToken.
 - [ ] Download to **temp/buffer folder** (plugin `DataFolderPath/trailers-tmp` or OS temp).
 - [ ] yt-dlp missing → clear Error + task fails gracefully (no crash).
-- [ ] Unit/integration test with a real YouTube trailer on test server.
+- [ ] Live YouTube download test from dev machine (residential IP); CI uses stubbed/fixture downloads (datacenter IPs get blocked/rate-limited by Google).
 - **Acceptance:** trailer as mkv in buffer; missing binary gives usable error message.
 
 ### Phase 5 — Conversion (ffmpeg)
@@ -199,7 +200,9 @@ Item (movie/series/season)
 
 ### Phase 9 — Tests, packaging & publication
 - [ ] xUnit tests: language sorting, type filter, path notation, state store, profile choice (mocks for HTTP/processes).
-- [ ] End-to-end integration test on test server (1 movie + 1 series, both profiles).
+- [ ] CI test job (every push/PR): unit tests on GitHub-hosted runner.
+- [ ] CI integration/E2E job: Jellyfin **12.x** container on runner + small fixture library (2–3 movies, 1 series with 2 seasons) + plugin installed; downloader stubbed with local fixture videos (no live YouTube in CI); assert trailer placement + API indexing (`LocalTrailerCount` / local trailer metadata) + season notation; both profiles.
+- [ ] Optional nightly live smoke test (real TMDB + yt-dlp) via repo secrets — best-effort only (datacenter IP blocking).
 - [ ] GitHub Actions CI (template workflow): build + zip + release on tag; `manifest.json` in repo (own catalog URL, GPLv3).
 - [ ] README.md (English): features, installation (repository URL + manual), dependencies, configuration, consumption (native Trailer button + optional Cinema Mode plugin), troubleshooting, FAQ, license, uninstall note (downloaded files stay in library).
 - [ ] CHANGELOG.md + release title naming the server line (e.g. "Local Trailers 1.0.0.0 — for Jellyfin 12.x").
@@ -247,13 +250,13 @@ Item (movie/series/season)
 | HEVC transcode slow on weak hardware | long runs | MaxConcurrency, Copy profile, HW options, scheduled task at night |
 | TMDB rate limits | discovery fails | backoff + minimal delays + cache |
 | Half files in library | messy display | temp + atomic rename |
-| Jellyfin season trailer detection uncertain | season trailers not visible | verify in Phase 0; fallback series-level |
+| Jellyfin season trailer detection uncertain | season trailers not visible | verify in CI E2E (Phase 9); fallback series-level |
 | Legal: downloading trailers | depends on jurisdiction | personal use; no redistribution; README disclaimer |
 
 ---
 
 ## 8. Next concrete step
 
-1. Phase 0: test server (Jellyfin 12.x Docker) + .NET 10 SDK + yt-dlp/ffmpeg + EAC3 encoder check.
-2. Phase 1: scaffold + first build on test server.
-3. In parallel: verify trailer notation on test server (native Trailer button, season level, Cinema Mode plugin — open point #1).
+1. Phase 0: .NET 10 SDK + yt-dlp on dev machine (henk, no Docker); TMDB key; GUID; EAC3 check on deployment host.
+2. Phase 1: scaffold + first build; CI test harness (Jellyfin 12.x container in GitHub Actions) built in Phase 9.
+3. In parallel: verify trailer notation via CI E2E (API-level); TV-client button + Cinema Mode verified later on real server (open point #1).
