@@ -6,9 +6,218 @@
 </head>
 <body>
     <div id="LocalTrailersConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+        <style>
+            /* Scoped styles: <style> outside the page div is discarded by the view container. */
+            #LocalTrailersConfigPage .lt-config {
+                --lt-accent: var(--jf-palette-primary-main, #00a4dc);
+                --lt-text: var(--jf-palette-text-primary, #fff);
+                --lt-text-secondary: var(--jf-palette-text-secondary, rgba(255, 255, 255, .55));
+                --lt-field-bg: rgba(255, 255, 255, .05);
+                --lt-field-border: rgba(255, 255, 255, .15);
+                --lt-error: #d2322a;
+                --lt-warning-bg: rgba(255, 193, 7, .12);
+                --lt-warning-border: rgba(255, 193, 7, .5);
+                max-width: 50em;
+            }
+
+            #LocalTrailersConfigPage .lt-section-title {
+                color: var(--lt-text);
+                font-size: 1.3em;
+                font-weight: 600;
+                margin: 1.4em 0 .6em;
+                padding-bottom: .3em;
+                border-bottom: 1px solid var(--lt-field-border);
+            }
+
+            #LocalTrailersConfigPage .lt-section-title:first-of-type {
+                margin-top: 0;
+            }
+
+            #LocalTrailersConfigPage .lt-field {
+                margin-bottom: 1em;
+            }
+
+            #LocalTrailersConfigPage .lt-label {
+                display: block;
+                color: var(--lt-text);
+                font-weight: 600;
+                margin-bottom: .3em;
+            }
+
+            #LocalTrailersConfigPage .lt-input {
+                display: block;
+                box-sizing: border-box;
+                width: 100%;
+                padding: .5em .75em;
+                font: inherit;
+                color: var(--lt-text);
+                background: var(--lt-field-bg);
+                border: 1px solid var(--lt-field-border);
+                border-radius: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-input:focus {
+                border-color: var(--lt-accent);
+                outline: none;
+            }
+
+            #LocalTrailersConfigPage .lt-input.lt-invalid {
+                border-color: var(--lt-error);
+            }
+
+            #LocalTrailersConfigPage .lt-hint {
+                color: var(--lt-text-secondary);
+                font-size: .85em;
+                margin-top: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-field-error {
+                color: var(--lt-error);
+                font-size: .85em;
+                margin-top: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-check {
+                display: flex;
+                align-items: center;
+                gap: .5em;
+                color: var(--lt-text);
+                cursor: pointer;
+                margin-bottom: .4em;
+            }
+
+            #LocalTrailersConfigPage .lt-check input {
+                accent-color: var(--lt-accent);
+                width: 1.1em;
+                height: 1.1em;
+                margin: 0;
+            }
+
+            #LocalTrailersConfigPage .lt-libraries {
+                display: flex;
+                flex-wrap: wrap;
+                gap: .4em 1.5em;
+                padding: .5em .75em;
+                background: var(--lt-field-bg);
+                border: 1px solid var(--lt-field-border);
+                border-radius: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-libraries .lt-check {
+                margin-bottom: 0;
+            }
+
+            #LocalTrailersConfigPage .lt-warning {
+                color: var(--lt-text);
+                background: var(--lt-warning-bg);
+                border: 1px solid var(--lt-warning-border);
+                border-radius: .25em;
+                padding: .6em .9em;
+                margin-bottom: 1em;
+            }
+
+            #LocalTrailersConfigPage .lt-form-error {
+                color: var(--lt-error);
+                margin-bottom: 1em;
+            }
+
+            #LocalTrailersConfigPage .lt-form-error ul {
+                margin: .25em 0 0;
+                padding-left: 1.2em;
+            }
+        </style>
         <div data-role="content">
             <div class="content-primary">
-                <form id="LocalTrailersConfigForm">
+                <form id="LocalTrailersConfigForm" class="lt-config" autocomplete="off" novalidate>
+                    <div id="ltTmdbWarning" class="lt-warning" hidden>
+                        No TMDB API key configured. Trailer discovery will be skipped until a key is set.
+                    </div>
+
+                    <div class="lt-section-title">The Movie Database</div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltTmdbApiKey">TMDB API key</label>
+                        <input type="text" id="ltTmdbApiKey" class="lt-input" spellcheck="false">
+                        <div class="lt-hint">v3 key from themoviedb.org. Required for trailer discovery.</div>
+                    </div>
+
+                    <div class="lt-section-title">Trailers</div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltPreferredLanguages">Preferred languages</label>
+                        <input type="text" id="ltPreferredLanguages" class="lt-input" spellcheck="false" placeholder="nl, en">
+                        <div class="lt-hint">Comma-separated language codes (2–3 letters), in priority order. Leave empty for the default (nl, en).</div>
+                        <div class="lt-field-error" role="alert" id="ltPreferredLanguagesError" hidden></div>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltMaxTrailers">Maximum trailers per item</label>
+                        <input type="number" id="ltMaxTrailers" class="lt-input" min="1" step="1">
+                        <div class="lt-field-error" role="alert" id="ltMaxTrailersError" hidden></div>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-check">
+                            <input type="checkbox" id="ltAutoRefresh">
+                            <span>Refresh library automatically after processing</span>
+                        </label>
+                    </div>
+                    <div class="lt-field">
+                        <span class="lt-label" id="ltLibrariesLabel">Libraries</span>
+                        <div id="ltLibraries" class="lt-libraries" role="group" aria-labelledby="ltLibrariesLabel">
+                            <span class="lt-hint">Loading libraries…</span>
+                        </div>
+                        <div class="lt-hint">Leave all unchecked to process all movie and TV libraries.</div>
+                    </div>
+
+                    <div class="lt-section-title">Transcoding</div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltTranscodeProfile">Transcode profile</label>
+                        <select id="ltTranscodeProfile" class="lt-input">
+                            <option value="HevcEac3">HEVC + EAC3 (default)</option>
+                            <option value="HevcAc3">HEVC + AC3</option>
+                            <option value="Copy">Copy (no transcoding)</option>
+                        </select>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltHardwareAcceleration">Hardware acceleration</label>
+                        <select id="ltHardwareAcceleration" class="lt-input">
+                            <option value="None">None (CPU)</option>
+                            <option value="Nvenc">NVIDIA (NVENC)</option>
+                            <option value="Qsv">Intel (Quick Sync)</option>
+                            <option value="Vaapi">VAAPI (Linux)</option>
+                        </select>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltMaxConcurrency">Maximum concurrent downloads</label>
+                        <input type="number" id="ltMaxConcurrency" class="lt-input" min="1" step="1">
+                        <div class="lt-field-error" role="alert" id="ltMaxConcurrencyError" hidden></div>
+                    </div>
+
+                    <div class="lt-section-title">Advanced</div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltYtDlpPath">yt-dlp path</label>
+                        <input type="text" id="ltYtDlpPath" class="lt-input" spellcheck="false" placeholder="yt-dlp">
+                        <div class="lt-hint">Path to the yt-dlp executable. Leave empty to use PATH.</div>
+                        <div class="lt-field-error" role="alert" id="ltYtDlpPathError" hidden></div>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltFfmpegPath">ffmpeg path</label>
+                        <input type="text" id="ltFfmpegPath" class="lt-input" spellcheck="false" placeholder="ffmpeg">
+                        <div class="lt-hint">Path to the ffmpeg executable. Leave empty to use PATH.</div>
+                        <div class="lt-field-error" role="alert" id="ltFfmpegPathError" hidden></div>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-label" for="ltYtDlpCookiesFile">Cookies file</label>
+                        <input type="text" id="ltYtDlpCookiesFile" class="lt-input" spellcheck="false" placeholder="/path/to/cookies.txt">
+                        <div class="lt-hint">Optional Netscape-format cookies file, passed to yt-dlp as --cookies (for age- or geo-restricted trailers).</div>
+                        <div class="lt-field-error" role="alert" id="ltYtDlpCookiesFileError" hidden></div>
+                    </div>
+                    <div class="lt-field">
+                        <label class="lt-check">
+                            <input type="checkbox" id="ltDebugMode">
+                            <span>Debug logging</span>
+                        </label>
+                    </div>
+
+                    <div id="ltFormError" class="lt-form-error" role="alert" hidden></div>
+
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>
@@ -18,30 +227,306 @@
             </div>
         </div>
         <script type="text/javascript">
-            var LocalTrailersConfig = {
-                pluginUniqueId: 'e7823ea9-08bc-42ef-9eb4-558469c66827'
-            };
+            (function () {
+                'use strict';
 
-            document.querySelector('#LocalTrailersConfigPage')
-                .addEventListener('pageshow', function() {
+                var pluginId = 'e7823ea9-08bc-42ef-9eb4-558469c66827';
+                var form = document.getElementById('LocalTrailersConfigForm');
+                var VALIDATED_FIELDS = ['ltPreferredLanguages', 'ltMaxTrailers', 'ltMaxConcurrency', 'ltYtDlpPath', 'ltFfmpegPath', 'ltYtDlpCookiesFile'];
+                var librariesLoadFailed = false;
+
+                function field(id) {
+                    return document.getElementById(id);
+                }
+
+                function setFieldError(id, message) {
+                    var input = field(id);
+                    var error = field(id + 'Error');
+                    if (input) {
+                        input.classList.add('lt-invalid');
+                    }
+                    if (error) {
+                        error.textContent = message;
+                        error.hidden = false;
+                    }
+                    return input;
+                }
+
+                function clearFieldError(id) {
+                    var input = field(id);
+                    var error = field(id + 'Error');
+                    if (input) {
+                        input.classList.remove('lt-invalid');
+                    }
+                    if (error) {
+                        error.hidden = true;
+                        error.textContent = '';
+                    }
+                }
+
+                function clearErrors() {
+                    VALIDATED_FIELDS.forEach(clearFieldError);
+                    var formError = field('ltFormError');
+                    formError.hidden = true;
+                    formError.innerHTML = '';
+                }
+
+                function showFormErrors(messages, firstInvalidId) {
+                    var formError = field('ltFormError');
+                    var ul = document.createElement('ul');
+                    messages.forEach(function (message) {
+                        var li = document.createElement('li');
+                        li.textContent = message;
+                        ul.appendChild(li);
+                    });
+                    formError.innerHTML = '';
+                    formError.appendChild(ul);
+                    formError.hidden = false;
+                    if (firstInvalidId) {
+                        var input = field(firstInvalidId);
+                        if (input) {
+                            input.focus();
+                        }
+                    }
+                }
+
+                function updateTmdbWarning() {
+                    field('ltTmdbWarning').hidden = field('ltTmdbApiKey').value.trim() !== '';
+                }
+
+                function parseLanguages() {
+                    var raw = field('ltPreferredLanguages').value;
+                    var tokens = raw.split(',').map(function (token) { return token.trim(); }).filter(function (token) { return token !== ''; });
+                    var languages = [];
+                    var invalid = [];
+                    tokens.forEach(function (token) {
+                        if (/^[a-zA-Z]{2,3}$/.test(token)) {
+                            var code = token.toLowerCase();
+                            if (languages.indexOf(code) === -1) {
+                                languages.push(code);
+                            }
+                        } else {
+                            invalid.push(token);
+                        }
+                    });
+                    return { languages: languages, invalid: invalid };
+                }
+
+                function parsePositiveInt(id) {
+                    var value = field(id).value.trim();
+                    if (!/^\d+$/.test(value)) {
+                        return null;
+                    }
+                    var parsed = parseInt(value, 10);
+                    return parsed >= 1 ? parsed : null;
+                }
+
+                function validatePath(id, label) {
+                    var value = field(id).value.trim();
+                    /* eslint-disable no-control-regex */
+                    if (/[\x00-\x1f]/.test(value)) {
+                        setFieldError(id, label + ' must not contain control characters.');
+                        return null;
+                    }
+                    return value;
+                }
+
+                function validate() {
+                    clearErrors();
+                    var messages = [];
+                    var firstInvalid = null;
+
+                    var langs = parseLanguages();
+                    if (langs.invalid.length > 0) {
+                        setFieldError('ltPreferredLanguages', 'Invalid language code(s): ' + langs.invalid.join(', ') + '. Use 2–3 letter codes, comma-separated.');
+                        messages.push('Invalid language code(s): ' + langs.invalid.join(', ') + '.');
+                        firstInvalid = firstInvalid || 'ltPreferredLanguages';
+                    }
+
+                    var maxTrailers = parsePositiveInt('ltMaxTrailers');
+                    if (maxTrailers === null) {
+                        setFieldError('ltMaxTrailers', 'Enter a whole number of 1 or more.');
+                        messages.push('Maximum trailers per item must be a whole number of 1 or more.');
+                        firstInvalid = firstInvalid || 'ltMaxTrailers';
+                    }
+
+                    var maxConcurrency = parsePositiveInt('ltMaxConcurrency');
+                    if (maxConcurrency === null) {
+                        setFieldError('ltMaxConcurrency', 'Enter a whole number of 1 or more.');
+                        messages.push('Maximum concurrent downloads must be a whole number of 1 or more.');
+                        firstInvalid = firstInvalid || 'ltMaxConcurrency';
+                    }
+
+                    var ytDlpPath = validatePath('ltYtDlpPath', 'yt-dlp path');
+                    if (ytDlpPath === null) {
+                        firstInvalid = firstInvalid || 'ltYtDlpPath';
+                    }
+
+                    var ffmpegPath = validatePath('ltFfmpegPath', 'ffmpeg path');
+                    if (ffmpegPath === null) {
+                        firstInvalid = firstInvalid || 'ltFfmpegPath';
+                    }
+
+                    var cookiesFile = validatePath('ltYtDlpCookiesFile', 'Cookies file path');
+                    if (cookiesFile === null) {
+                        firstInvalid = firstInvalid || 'ltYtDlpCookiesFile';
+                    }
+
+                    if (messages.length > 0) {
+                        showFormErrors(messages, firstInvalid);
+                        return null;
+                    }
+
+                    return {
+                        languages: langs.languages,
+                        maxTrailers: maxTrailers,
+                        maxConcurrency: maxConcurrency,
+                        ytDlpPath: ytDlpPath,
+                        ffmpegPath: ffmpegPath,
+                        cookiesFile: cookiesFile
+                    };
+                }
+
+                function setSelectedOption(selectId, value) {
+                    var select = field(selectId);
+                    var options = select.options;
+                    for (var i = 0; i < options.length; i++) {
+                        if (options[i].value === value) {
+                            select.value = value;
+                            return;
+                        }
+                    }
+                    /* Unknown value (e.g. introduced by a future server version): keep it as a
+                       disabled option so saving round-trips it instead of silently resetting. */
+                    if (value) {
+                        var option = document.createElement('option');
+                        option.value = value;
+                        option.textContent = value + ' (unknown)';
+                        option.disabled = true;
+                        select.appendChild(option);
+                        option.selected = true;
+                    }
+                }
+
+                function populate(config) {
+                    field('ltTmdbApiKey').value = config.TmdbApiKey || '';
+                    field('ltPreferredLanguages').value = (config.PreferredLanguages || []).join(', ');
+                    field('ltMaxTrailers').value = config.MaxTrailersPerItem || 1;
+                    setSelectedOption('ltTranscodeProfile', config.TranscodeProfile);
+                    setSelectedOption('ltHardwareAcceleration', config.HardwareAcceleration);
+                    field('ltAutoRefresh').checked = !!config.AutoRefreshLibrary;
+                    field('ltYtDlpPath').value = config.YtDlpPath || '';
+                    field('ltFfmpegPath').value = config.FfmpegPath || '';
+                    field('ltYtDlpCookiesFile').value = config.YtDlpCookiesFile || '';
+                    field('ltDebugMode').checked = !!config.DebugMode;
+                    field('ltMaxConcurrency').value = config.MaxConcurrency || 1;
+
+                    var enabled = config.EnabledLibraries || [];
+                    var checkboxes = form.querySelectorAll('.lt-library-checkbox');
+                    for (var i = 0; i < checkboxes.length; i++) {
+                        checkboxes[i].checked = enabled.indexOf(checkboxes[i].value) !== -1;
+                    }
+
+                    updateTmdbWarning();
+                }
+
+                function renderLibraries(items) {
+                    var container = field('ltLibraries');
+                    container.innerHTML = '';
+                    var views = (items || []).filter(function (item) {
+                        return item.CollectionType === 'movies' || item.CollectionType === 'tvshows';
+                    });
+                    if (views.length === 0) {
+                        var hint = document.createElement('span');
+                        hint.className = 'lt-hint';
+                        hint.textContent = 'No movie or TV libraries found.';
+                        container.appendChild(hint);
+                        return;
+                    }
+                    views.forEach(function (view) {
+                        var label = document.createElement('label');
+                        label.className = 'lt-check';
+                        var checkbox = document.createElement('input');
+                        checkbox.type = 'checkbox';
+                        checkbox.className = 'lt-library-checkbox';
+                        checkbox.value = view.Id;
+                        var span = document.createElement('span');
+                        span.textContent = view.Name;
+                        label.appendChild(checkbox);
+                        label.appendChild(span);
+                        container.appendChild(label);
+                    });
+                }
+
+                function loadConfig() {
                     Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(LocalTrailersConfig.pluginUniqueId).then(function (config) {
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         Dashboard.hideLoadingMsg();
+                        populate(config);
+                    }).catch(function (error) {
+                        Dashboard.hideLoadingMsg();
+                        Dashboard.processErrorResponse(error);
+                    });
+                }
+
+                function loadLibraries() {
+                    return ApiClient.getUserViews({}, Dashboard.getCurrentUserId()).then(function (result) {
+                        renderLibraries(result ? result.Items : []);
+                    }).catch(function () {
+                        librariesLoadFailed = true;
+                        var container = field('ltLibraries');
+                        container.innerHTML = '';
+                        var hint = document.createElement('span');
+                        hint.className = 'lt-hint';
+                        hint.textContent = 'Could not load libraries. Saving will not change the currently selected libraries.';
+                        container.appendChild(hint);
+                    });
+                }
+
+                document.getElementById('LocalTrailersConfigPage').addEventListener('pageshow', function () {
+                    /* Chain: populate() reads the library checkboxes, so they must exist first. */
+                    loadLibraries().then(loadConfig);
+                });
+
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    var validated = validate();
+                    if (validated === null) {
+                        return;
+                    }
+
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.TmdbApiKey = field('ltTmdbApiKey').value.trim();
+                        config.PreferredLanguages = validated.languages;
+                        config.MaxTrailersPerItem = validated.maxTrailers;
+                        config.TranscodeProfile = field('ltTranscodeProfile').value;
+                        config.HardwareAcceleration = field('ltHardwareAcceleration').value;
+                        config.AutoRefreshLibrary = field('ltAutoRefresh').checked;
+                        if (!librariesLoadFailed) {
+                            config.EnabledLibraries = Array.prototype.map.call(
+                                form.querySelectorAll('.lt-library-checkbox:checked'),
+                                function (checkbox) { return checkbox.value; }
+                            );
+                        }
+                        config.YtDlpPath = validated.ytDlpPath;
+                        config.FfmpegPath = validated.ffmpegPath;
+                        config.YtDlpCookiesFile = validated.cookiesFile;
+                        config.DebugMode = field('ltDebugMode').checked;
+                        config.MaxConcurrency = validated.maxConcurrency;
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    }).then(function () {
+                        Dashboard.processPluginConfigurationUpdateResult();
+                    }).catch(function (error) {
+                        Dashboard.processErrorResponse(error);
                     });
                 });
 
-            document.querySelector('#LocalTrailersConfigForm')
-                .addEventListener('submit', function(e) {
-                Dashboard.showLoadingMsg();
-                ApiClient.getPluginConfiguration(LocalTrailersConfig.pluginUniqueId).then(function (config) {
-                    ApiClient.updatePluginConfiguration(LocalTrailersConfig.pluginUniqueId, config).then(function (result) {
-                        Dashboard.processPluginConfigurationUpdateResult(result);
-                    });
+                field('ltTmdbApiKey').addEventListener('input', updateTmdbWarning);
+                VALIDATED_FIELDS.forEach(function (id) {
+                    field(id).addEventListener('input', function () { clearFieldError(id); });
                 });
-
-                e.preventDefault();
-                return false;
-            });
+            })();
         </script>
     </div>
 </body>

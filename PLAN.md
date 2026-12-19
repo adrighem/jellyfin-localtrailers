@@ -116,9 +116,9 @@ Item (movie/series/season)
 - **Acceptance:** plugin loads, appears in Dashboard → Plugins, no errors in log — verified in Phase 9 CI.
 
 ### Phase 2 — Configuration & dashboard UI
-- [ ] `PluginConfiguration` fields:
+- [x] `PluginConfiguration` fields:
   - `TmdbApiKey` (string)
-  - `PreferredLanguages` (ordered list, default `["nl","en"]`)
+  - `PreferredLanguages` (ordered list; **empty list = built-in default `nl, en`, applied at consumption time** — do NOT pre-fill defaults in the initializer: XmlSerializer appends deserialized items to pre-populated lists, duplicating entries on every load. Same empty-list semantics as `EnabledLibraries`.)
   - `MaxTrailersPerItem` (int, default 1)
   - `TranscodeProfile` (enum: `HevcEac3` default, `HevcAc3`, `Copy`)
   - `HardwareAcceleration` (enum: `None` default, `Nvenc`, `Qsv`, `Vaapi`)
@@ -128,9 +128,9 @@ Item (movie/series/season)
   - `YtDlpCookiesFile` (optional → `--cookies`; age/geo-restricted trailers)
   - `DebugMode` (bool, default false)
   - `MaxConcurrency` (int, default 1)
-- [ ] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning.
-- [ ] Test config save/load + reload.
-- **Acceptance:** all settings persist; changes take effect immediately in pipeline.
+- [x] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning; save = refetch → mutate → POST (preserves unknown fields); scoped CSS inside page div, `pageshow` wiring. Architect review 2026-12-19 (verdict: ship-with-fixes, all applied): library-load failure no longer wipes `EnabledLibraries` on save; unknown enum values round-trip as disabled option instead of silent reset; a11y (`role="alert"` errors, `role="group"` libraries); `VALIDATED_FIELDS` dedup; redundant `return false` removed.
+- [ ] Test config save/load + reload — deferred to Phase 9 CI smoke test (no local server, decision 18); add XML/JSON round-trip unit test (empty-list semantics) when the xUnit project lands.
+- **Acceptance:** all settings persist; changes take effect immediately in pipeline — verified in Phase 9 CI.
 
 ### Phase 3 — Trailer discovery (TMDB)
 - [ ] `TrailerDiscoveryService`:
@@ -178,7 +178,7 @@ Item (movie/series/season)
   - `POST /LocalTrailers/Process/{itemId}` (?force=true optional)
   - `POST /LocalTrailers/ProcessLibrary/{libraryId}`
   - Admin-only authorization.
-- [ ] Concurrency: `MaxConcurrency` (default 1) semaphore over downloads + transcodes.
+- [ ] Concurrency: `MaxConcurrency` (default 1) semaphore over downloads + transcodes. Server-side clamp: `MaxConcurrency < 1 → 1`, `MaxTrailersPerItem < 1 → 1` (UI validates, but the REST API accepts 0/negative — clamp in consuming code; noted from Phase 2 review M4).
 - [ ] Auto-refresh (configurable, default on): after placing file, trigger refresh of the relevant item/library so Jellyfin indexes the trailer (Trailer button / Cinema Mode usable). Prefer per-item refresh over full library rescan.
 - [ ] Re-entrancy guard: auto-refresh re-triggers the post-scan task → guard against concurrent runs; state written before refresh.
 - [ ] Season logic: for each season of a series → episode-1 trailer; location: `<series>/Season X/trailers/Trailer.mkv`? or `<series>/trailers/`? **Verify how Jellyfin detects season-level trailers** (Phase 0 research; else series-level as fallback).
@@ -203,7 +203,7 @@ Item (movie/series/season)
 - [ ] Invalid TMDB key → clear Error on first use + task fail (not per item).
 
 ### Phase 9 — Tests, packaging & publication
-- [ ] xUnit tests: language sorting, type filter, path notation, state store, profile choice (mocks for HTTP/processes).
+- [ ] xUnit tests: language sorting, type filter, path notation, state store, profile choice, PluginConfiguration round-trip (XML + JSON; empty-list semantics must not duplicate); mocks for HTTP/processes.
 - [ ] CI test job (every push/PR): unit tests on GitHub-hosted runner.
 - [ ] CI integration/E2E job: Jellyfin **12.x** container on runner + small fixture library (2–3 movies, 1 series with 2 seasons) + plugin installed; downloader stubbed with local fixture videos (no live YouTube in CI); assert trailer placement + API indexing (`LocalTrailerCount` / local trailer metadata) + season notation; both profiles.
 - [ ] Optional nightly live smoke test (real TMDB + yt-dlp) via repo secrets — best-effort only (datacenter IP blocking).

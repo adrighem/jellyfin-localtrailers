@@ -540,3 +540,14 @@ dotnet_diagnostic.xUnit1028.severity = none
 
 # CA1826: Do not use Enumerable methods on indexable collections
 dotnet_diagnostic.CA1826.severity = suggestion
+
+# Plugin configuration types are serialization contracts: XmlSerializer (on-disk
+# XML) and System.Text.Json (REST API) both require public get/set collection
+# properties, so CA1002 (avoid List<T>) and CA2227 (read-only collections) do
+# not apply here. List properties are initialized empty because XmlSerializer
+# appends to pre-populated collections on deserialization (verified: pre-filled
+# defaults duplicate on every config load); empty lists mean "use built-in
+# default", applied at consumption time and reflected in the config UI.
+[Jellyfin.Plugin.LocalTrailers/Configuration/*.cs]
+dotnet_diagnostic.CA1002.severity = none
+dotnet_diagnostic.CA2227.severity = none
