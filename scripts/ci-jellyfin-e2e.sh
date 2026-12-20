@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -lt 1 ] || [ ! -f "$1" ]; then
+  echo "Usage: $0 <path-to-Jellyfin.Plugin.LocalTrailers.dll>" >&2
+  exit 1
+fi
+
+PLUGIN_DLL="$1"
+PLUGIN_GUID="e7823ea9-08bc-42ef-9eb4-558469c66827"
+PLUGIN_GUID_NODASH="e7823ea908bc42ef9eb4558469c66827"
+CONTAINER_NAME="jf-e2e"
+BASE_URL="http://127.0.0.1:8096"
+WORK_DIR="$(mktemp -d)"
+CONFIG_DIR="$WORK_DIR/config"
+CACHE_DIR="$WORK_DIR/cache"
+MEDIA_DIR="$WORK_DIR/media"
+
+cleanup() {
+  local exit_code=$?
+  if [ "$exit_code" -ne 0 ]; then
+    echo "--- E2E failed (exit $exit_code); dumping container logs ---" >&2
+    docker logs "$CONTAINER_NAME" >&2 || true
+  fi
+  docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  rm -rf "$WORK_DIR"
+  exit "$exit_code"
+}
+trap cleanup EXIT
+
+mkdir -p \
+  "$CONFIG_DIR/plugins/LocalTrailers" \
+  "$CACHE_DIR" \
+  "$MEDIA_DIR/movies/Sample Movie (2024)/trailers" \
+  "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/trailers"
+
+generate_mkv() {
+  local out="$1"
+  ffmpeg -v error -y \
+    -f lavfi -i "color=c=black:s=320x240:d=1" \
+    -f lavfi -i "anullsrc=r=48000:cl=stereo" \
+    -t 1 -c:v libx264 -preset ultrafast -c:a aac -shortest "$out"
+}
+
+echo "Generating synthetic MKV fixtures..."
+generate_mkv "$MEDIA_DIR/movies/Sample Movie (2024)/Sample Movie (2024).mkv"
+generate_mkv "$MEDIA_DIR/movies/Sample Movie (2024)/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/Sample Series S01E01.mkv"
+generate_mkv "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/trailers/Trailer.mkv"
+
+cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
+chmod -R 777 "$WORK_DIR"
+
+echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:unstable})..."
+docker run -d \
+  --name "$CONTAINER_NAME" \
+  -p 127.0.0.1:8096:8096 \
+  -v "$CONFIG_DIR:/config" \
+  -v "$CACHE_DIR:/cache" \
+  -v "$MEDIA_DIR:/media" \
+  "${JELLYFIN_IMAGE:-jellyfin/jellyfin:unstable}" >/dev/null
+
+echo "Waiting for Jellyfin health endpoint..."
+healthy=false
+for _ in $(seq 1 90); do
+  if status="$(curl -fsS "$BASE_URL/health" 2>/dev/null || true)" && [ "$status" = "Healthy" ]; then
+    healthy=true
+    break
+  fi
+  sleep 1
+done
+
+if [ "$healthy" != "true" ]; then
+  echo "ERROR: Jellyfin did not become Healthy within 90 seconds." >&2
+  exit 1
+fi
+
+info_json="$(curl -fsS "$BASE_URL/System/Info/Public")"
+jf_version="$(echo "$info_json" | jq -r '.Version // "unknown"')"
+echo "Jellyfin version: $jf_version"
+
+echo "Completing startup wizard..."
+curl -fsS -X POST "$BASE_URL/Startup/Configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' >/dev/null
+
+curl -fsS "$BASE_URL/Startup/FirstUser" >/dev/null || true
+
+curl -fsS -X POST "$BASE_URL/Startup/User" \
+  -H "Content-Type: application/json" \
+  -d '{"Name":"admin","Password":"CiTestPassword123!"}' >/dev/null
+
+curl -fsS -X POST "$BASE_URL/Startup/Complete" >/dev/null
+
+echo "Authenticating admin user..."
+auth_json="$(curl -fsS -X POST "$BASE_URL/Users/AuthenticateByName" \
+  -H "Content-Type: application/json" \
+  -H 'Authorization: MediaBrowser Client="CI", Device="Runner", DeviceId="ci-e2e", Version="1.0.0"' \
+  -d '{"Username":"admin","Pw":"CiTestPassword123!"}')"
+
+TOKEN="$(echo "$auth_json" | jq -r '.AccessToken')"
+USER_ID="$(echo "$auth_json" | jq -r '.User.Id')"
+
+if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ] || [ -z "$USER_ID" ] || [ "$USER_ID" = "null" ]; then
+  echo "ERROR: Failed to parse AccessToken or User.Id from authentication response." >&2
+  exit 1
+fi
+
+AUTH_ARGS=(-H "Authorization: MediaBrowser Token=\"$TOKEN\"")
+
+echo "Assertion 1: Checking /Plugins for active Local Trailers plugin..."
+plugins_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Plugins")"
+plugin_status="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
+  map(select((.Id // "" | ascii_downcase | gsub("-"; "")) == $guid)) | .[0].Status // empty
+')"
+if [ "$plugin_status" != "Active" ]; then
+  echo "ERROR: Expected plugin $PLUGIN_GUID status 'Active', got '${plugin_status:-missing}'." >&2
+  echo "$plugins_json" >&2
+  exit 1
+fi
+
+echo "Assertion 2: Checking plugin Configuration GET/POST/GET roundtrip..."
+cfg_status="$(curl -sS -o "$WORK_DIR/cfg.json" -w "%{http_code}" "${AUTH_ARGS[@]}" "$BASE_URL/Plugins/$PLUGIN_GUID/Configuration")"
+if [ "$cfg_status" != "200" ]; then
+  echo "ERROR: GET plugin configuration returned HTTP $cfg_status" >&2
+  exit 1
+fi
+
+updated_cfg="$(jq '.PreferredLanguages = ["nl","en"] | .MaxConcurrency = 2 | .DebugMode = true | .AutoRefreshLibrary = true | .MaxTrailersPerItem = 1 | .TranscodeProfile = "HevcEac3" | .HardwareAcceleration = "None"' "$WORK_DIR/cfg.json")"
+post_cfg_status="$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+  "${AUTH_ARGS[@]}" \
+  -H "Content-Type: application/json" \
+  -d "$updated_cfg" \
+  "$BASE_URL/Plugins/$PLUGIN_GUID/Configuration")"
+if [ "$post_cfg_status" != "204" ] && [ "$post_cfg_status" != "200" ]; then
+  echo "ERROR: POST plugin configuration returned HTTP $post_cfg_status" >&2
+  exit 1
+fi
+
+reget_cfg="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Plugins/$PLUGIN_GUID/Configuration")"
+echo "$reget_cfg" | jq -e '
+  .PreferredLanguages == ["nl", "en"] and
+  .MaxConcurrency == 2 and
+  .DebugMode == true
+' >/dev/null || {
+  echo "ERROR: Plugin configuration roundtrip assertion failed." >&2
+  echo "$reget_cfg" >&2
+  exit 1
+}
+
+echo "Assertion 3: Checking embedded configuration page..."
+page_status="$(curl -sS -o "$WORK_DIR/configPage.html" -w "%{http_code}" "${AUTH_ARGS[@]}" "$BASE_URL/web/ConfigurationPage?name=Local%20Trailers")"
+if [ "$page_status" != "200" ]; then
+  echo "ERROR: GET /web/ConfigurationPage returned HTTP $page_status" >&2
+  exit 1
+fi
+if ! grep -q "LocalTrailersConfigPage" "$WORK_DIR/configPage.html"; then
+  echo "ERROR: Configuration page does not contain LocalTrailersConfigPage." >&2
+  exit 1
+fi
+
+echo "Assertion 4: Checking /LocalTrailers/Errors auth and response..."
+unauth_status="$(curl -sS -o /dev/null -w "%{http_code}" "$BASE_URL/LocalTrailers/Errors")"
+if [ "$unauth_status" != "401" ] && [ "$unauth_status" != "403" ]; then
+  echo "ERROR: Unauthenticated GET /LocalTrailers/Errors returned HTTP $unauth_status (expected 401 or 403)." >&2
+  exit 1
+fi
+
+errors_status="$(curl -sS -o "$WORK_DIR/errors.json" -w "%{http_code}" "${AUTH_ARGS[@]}" "$BASE_URL/LocalTrailers/Errors")"
+if [ "$errors_status" != "200" ]; then
+  echo "ERROR: Authenticated GET /LocalTrailers/Errors returned HTTP $errors_status" >&2
+  exit 1
+fi
+jq -e '. == []' "$WORK_DIR/errors.json" >/dev/null || {
+  echo "ERROR: Expected /LocalTrailers/Errors to return [], got:" >&2
+  cat "$WORK_DIR/errors.json" >&2
+  exit 1
+}
+
+echo "Assertion 5: Checking /ScheduledTasks for LocalTrailersDownloadMissing..."
+tasks_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/ScheduledTasks")"
+echo "$tasks_json" | jq -e 'any(.[]; .Key == "LocalTrailersDownloadMissing")' >/dev/null || {
+  echo "ERROR: ScheduledTask LocalTrailersDownloadMissing not found." >&2
+  exit 1
+}
+
+echo "Assertion 6: Adding virtual libraries and verifying local trailer indexing..."
+curl -fsS -X POST "$BASE_URL/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fmedia%2Fmovies&refreshLibrary=false" \
+  "${AUTH_ARGS[@]}" \
+  -H "Content-Type: application/json" \
+  -d '{}' >/dev/null
+
+curl -fsS -X POST "$BASE_URL/Library/VirtualFolders?name=Shows&collectionType=tvshows&paths=%2Fmedia%2Ftv&refreshLibrary=false" \
+  "${AUTH_ARGS[@]}" \
+  -H "Content-Type: application/json" \
+  -d '{}' >/dev/null
+
+curl -fsS -X POST "${AUTH_ARGS[@]}" "$BASE_URL/Library/Refresh" >/dev/null
+
+MOVIE_ID=""
+for _ in $(seq 1 60); do
+  items_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=Movie")"
+  MOVIE_ID="$(echo "$items_json" | jq -r '.Items[] | select(.Name == "Sample Movie (2024)" or .Name == "Sample Movie") | .Id' | head -n 1)"
+  if [ -n "$MOVIE_ID" ]; then
+    break
+  fi
+  sleep 1
+done
+
+if [ -z "$MOVIE_ID" ]; then
+  echo "ERROR: Sample Movie (2024) did not appear in library within 60 seconds." >&2
+  exit 1
+fi
+
+movie_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID/LocalTrailers")"
+movie_trailer_count="$(echo "$movie_trailers_json" | jq 'length')"
+echo "Movie local trailers count: $movie_trailer_count"
+if [ "$movie_trailer_count" -lt 1 ]; then
+  echo "ERROR: Expected at least 1 local trailer for Sample Movie (2024), got $movie_trailer_count." >&2
+  exit 1
+fi
+
+seasons_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=Season")"
+SEASON_ID="$(echo "$seasons_json" | jq -r '.Items[0].Id // empty')"
+if [ -n "$SEASON_ID" ]; then
+  season_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Items/$SEASON_ID/LocalTrailers?userId=$USER_ID")"
+  season_trailer_count="$(echo "$season_trailers_json" | jq 'length')"
+  if [ "$season_trailer_count" -gt 0 ]; then
+    echo "Season 1 local trailers count: $season_trailer_count (Season 1 local trailers indexed)"
+  else
+    echo "Season 1 local trailers count: 0 (Season 1 local trailers not indexed by Jellyfin)"
+  fi
+else
+  echo "Season 1 item not yet indexed; skipping Season 1 local trailer inspection."
+fi
+
+echo "All Jellyfin E2E assertions passed!"

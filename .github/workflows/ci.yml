@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build solution
+        run: dotnet build -c Release --nologo
+
+      - name: Run tests
+        run: dotnet test -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 60s
+
+      - name: Upload plugin DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-dll
+          path: Jellyfin.Plugin.LocalTrailers/bin/Release/net10.0/Jellyfin.Plugin.LocalTrailers.dll
+          if-no-files-found: error
+
+  jellyfin-e2e:
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download plugin DLL
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-dll
+          path: dist
+
+      - name: Install ffmpeg and jq
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg jq
+          fi
+
+      - name: Run Jellyfin E2E tests
+        env:
+          JELLYFIN_IMAGE: jellyfin/jellyfin:unstable
+        run: bash scripts/ci-jellyfin-e2e.sh dist/Jellyfin.Plugin.LocalTrailers.dll

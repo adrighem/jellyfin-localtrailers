@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0 or v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Resolve version and tag
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            raw="${INPUT_VERSION#v}"
+            tag="v${raw}"
+          else
+            tag="${GITHUB_REF_NAME}"
+            raw="${tag#v}"
+          fi
+          if [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            ver="${raw}.0"
+          else
+            ver="$raw"
+          fi
+          if [ -z "$ver" ]; then
+            echo "ERROR: Could not resolve release version." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Build release
+        run: |
+          VER="${{ steps.version.outputs.ver }}"
+          dotnet build -c Release --nologo \
+            -p:Version="$VER" \
+            -p:AssemblyVersion="$VER" \
+            -p:FileVersion="$VER"
+
+      - name: Run tests
+        run: dotnet test -c Release --no-build --nologo --blame-hang-timeout 60s
+
+      - name: Package plugin archive and manifest
+        run: |
+          VER="${{ steps.version.outputs.ver }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          ZIP_NAME="local-trailers_${VER}.zip"
+          mkdir -p dist
+          zip -j "dist/${ZIP_NAME}" "Jellyfin.Plugin.LocalTrailers/bin/Release/net10.0/Jellyfin.Plugin.LocalTrailers.dll"
+          python3 scripts/generate-manifest.py \
+            --build-yaml build.yaml \
+            --version "$VER" \
+            --zip-path "dist/${ZIP_NAME}" \
+            --source-url "https://github.com/${{ github.repository }}/releases/download/${TAG}/${ZIP_NAME}" \
+            --output dist/manifest.json
+          cat > dist/release-notes.md <<EOF
+          Local Trailers ${VER} for Jellyfin 12.x.
+
+          - Plugin archive: \`${ZIP_NAME}\`
+          - Repository manifest: \`manifest.json\`
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${{ steps.version.outputs.ver }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          ZIP_PATH="dist/local-trailers_${VER}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_PATH" "dist/manifest.json" --clobber
+          else
+            gh release create "$TAG" "$ZIP_PATH" "dist/manifest.json" \
+              --title "Local Trailers ${VER} (for Jellyfin 12.x)" \
+              --notes-file dist/release-notes.md
+          fi

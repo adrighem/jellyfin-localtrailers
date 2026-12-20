@@ -16,4 +16,9 @@ owner: "adrighem"
 artifacts:
 - "Jellyfin.Plugin.LocalTrailers.dll"
 changelog: >
-  changelog
+  Initial release for Jellyfin 12.x. Adds TMDB trailer discovery for movies,
+  series, and seasons (episode 1), yt-dlp downloading, ffmpeg conversion
+  (HEVC+EAC3, HEVC+AC3, and Copy profiles with NVENC/QSV/VAAPI hardware
+  acceleration and automatic CPU/AC3 fallbacks), post-scan and daily scheduled
+  tasks, admin REST API endpoints, rename-safe JSON state tracking, and a
+  dashboard configuration UI with recent error reporting.
