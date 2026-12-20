@@ -23,7 +23,7 @@ cleanup() {
     docker logs "$CONTAINER_NAME" >&2 || true
   fi
   docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
-  rm -rf "$WORK_DIR"
+  rm -rf "$WORK_DIR" >/dev/null 2>&1 || true
   exit "$exit_code"
 }
 trap cleanup EXIT
@@ -54,6 +54,7 @@ chmod -R 777 "$WORK_DIR"
 echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:unstable})..."
 docker run -d \
   --name "$CONTAINER_NAME" \
+  -u "$(id -u):$(id -g)" \
   -p 127.0.0.1:8096:8096 \
   -v "$CONFIG_DIR:/config" \
   -v "$CACHE_DIR:/cache" \
@@ -198,11 +199,16 @@ curl -fsS -X POST "$BASE_URL/Library/VirtualFolders?name=Shows&collectionType=tv
 curl -fsS -X POST "${AUTH_ARGS[@]}" "$BASE_URL/Library/Refresh" >/dev/null
 
 MOVIE_ID=""
+movie_trailer_count=0
 for _ in $(seq 1 60); do
   items_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=Movie")"
   MOVIE_ID="$(echo "$items_json" | jq -r '.Items[] | select(.Name == "Sample Movie (2024)" or .Name == "Sample Movie") | .Id' | head -n 1)"
   if [ -n "$MOVIE_ID" ]; then
-    break
+    movie_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID/LocalTrailers")"
+    movie_trailer_count="$(echo "$movie_trailers_json" | jq 'length')"
+    if [ "$movie_trailer_count" -ge 1 ]; then
+      break
+    fi
   fi
   sleep 1
 done
@@ -212,11 +218,11 @@ if [ -z "$MOVIE_ID" ]; then
   exit 1
 fi
 
-movie_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID/LocalTrailers")"
-movie_trailer_count="$(echo "$movie_trailers_json" | jq 'length')"
 echo "Movie local trailers count: $movie_trailer_count"
 if [ "$movie_trailer_count" -lt 1 ]; then
   echo "ERROR: Expected at least 1 local trailer for Sample Movie (2024), got $movie_trailer_count." >&2
+  curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID" >&2 || true
+  curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?ParentId=$MOVIE_ID" >&2 || true
   exit 1
 fi
 
