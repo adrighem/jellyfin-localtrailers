@@ -162,7 +162,7 @@ public class PluginConfiguration : BasePluginConfiguration
         _maxConcurrency = _maxConcurrency < 1 ? 1 : _maxConcurrency;
     }
 
-    private static List<string> NormalizeStringList(List<string> source, bool lowercase)
+    internal static List<string> NormalizeStringList(IEnumerable<string> source, bool lowercase)
     {
         var result = new List<string>();
         var comparer = lowercase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

@@ -135,15 +135,14 @@ Item (movie/series/season)
 - **Known edge (pre-existing; address in Phase 3+):** library scan finding zero movie/TV views leaves the picker empty; saving then writes `EnabledLibraries = []`, which under "empty = all" silently widens any prior specific selection to all libraries. When Phase 3 consumes the list, distinguish "no libraries found" from "all".
 
 ### Phase 3 — Trailer discovery (TMDB)
-- [ ] `TrailerDiscoveryService`:
-  - TMDB id from `item.ProviderIds`; missing → skip + Info log.
-  - Movies: `GET /movie/{tmdbId}/videos`; Series: `GET /tv/{tmdbId}/videos`; Seasons: `GET /tv/{seriesId}/season/{n}/episode/1/videos`.
-  - Filter: `type == "Trailer"`, else `"Teaser"` (no Clip/Featurette).
-  - Sort by language order: first match in `PreferredLanguages`, then `"en"`, then first available.
-  - Output: YouTube `key`, title, language, site, publishedAt.
-  - Season ep-1 videos often empty: skip + log (`skipped-no-trailer`); no series fallback (keeps decision 4 semantics).
-- [ ] Rate-limit handling: exponential backoff on 429; minimal delay between items.
-- [ ] Unit tests: language sorting, type filter, missing TMDB id (mock HTTP).
+- [x] `TrailerDiscoveryService` (2026-12-20):
+  - Movies: `GET /movie/{tmdbId}/videos`; Series: `GET /tv/{tmdbId}/videos`; Seasons: `GET /tv/{seriesId}/season/{n}/episode/1/videos` (TMDB id lookup from `item.ProviderIds` wired in Phase 6 pipeline).
+  - Filter: YouTube only, valid key, `Trailer` / `Teaser` only (no Clip/Featurette).
+  - Rank: language tier (`PreferredLanguages` -> `"en"` -> other available), then `Trailer` -> `Teaser`, then official/published date.
+  - Output: `TrailerCandidate` (YouTube `key`, `name`, `language`, `type`, `site`, `official`, `publishedAt`).
+  - Season ep-1 videos empty (`404` / empty results): returns empty list cleanly; no series fallback (keeps decision 4 semantics).
+- [x] Rate-limit & network resilience: `429`/`503` Retry-After + exponential backoff (`1s`, `2s`, `4s`), transport error retries, sanitized logs/exceptions (never leak `api_key`).
+- [x] Unit tests (`PluginConfigurationSnapshotTests`, `TrailerDiscoveryServiceTests`): language/type ranking, endpoints, missing key/invalid IDs, 404, 401/403, 429/503 retries, sanitized network exception, DI registration.
 - **Acceptance:** correct YouTube ID delivered for known movie/series/season per language preference; no trailer → clean skip.
 
 ### Phase 4 — Download (yt-dlp)
