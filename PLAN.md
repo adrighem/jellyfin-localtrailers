@@ -2,7 +2,7 @@
 
 **Project:** Jellyfin plugin that automatically finds, downloads and converts trailers for movies, series and seasons.
 **Date:** 2026-12-18
-**Status:** Phase 2 complete; ready for Phase 3 (TMDB discovery).
+**Status:** Phases 3-5 complete (`ProcessRunner`, TMDB discovery, `yt-dlp` download, `ffmpeg` convert); ready for Phase 6 (pipeline, state store, triggers, REST API).
 **Language:** all code, comments, UI strings, commits and repo documentation in **English**.
 
 ---
@@ -146,25 +146,22 @@ Item (movie/series/season)
 - **Acceptance:** correct YouTube ID delivered for known movie/series/season per language preference; no trailer → clean skip.
 
 ### Phase 4 — Download (yt-dlp)
-- [ ] `TrailerDownloadService`: `Process.Start("yt-dlp", args)`, no shell injection (args as array).
-  - `--no-playlist --quiet --newline -f "bv*+ba/b" --merge-output-format mkv -o "<temp>/<id>.%(ext)s" "https://www.youtube.com/watch?v=<key>"`
-  - Per-download timeout (default 10 min) + CancellationToken.
-- [ ] Download to **temp/buffer folder** (plugin `DataFolderPath/trailers-tmp` or OS temp).
-- [ ] yt-dlp missing → clear Error + task fails gracefully (no crash).
+- [x] `ProcessRunner` + `TrailerDownloadService` (2026-12-20): `ProcessStartInfo.ArgumentList` (no shell injection), bounded concurrent stdout/stderr pipe drain (`MaxCapturedOutputChars`, linked token cancellation prevents descendant-pipe hangs), `yt-dlp --no-playlist --newline [--quiet] -f bv*+ba/b --merge-output-format mkv [--cookies ...] -o <temp>/<prefix>.%(ext)s -- <url>`, 10m timeout + CancellationToken.
+- [x] Download to caller-provided **temp/buffer folder** using unique per-attempt prefix; container-extension allowlist ignores `.part`/`.ytdl`/`.info.json`.
+- [x] yt-dlp missing -> `ExternalToolException` (`IsMissingExecutable = true`), partial/empty outputs cleaned up.
 - [ ] Live YouTube download test from dev machine (residential IP); CI uses stubbed/fixture downloads (datacenter IPs get blocked/rate-limited by Google).
 - **Acceptance:** trailer as mkv in buffer; missing binary gives usable error message.
 
 ### Phase 5 — Conversion (ffmpeg)
-- [ ] `TrailerConvertService` with profiles:
-  - `HevcEac3` (default): `-c:v libx265 -crf <quality> -c:a eac3 -b:a 640k -strict experimental`
-  - `HevcAc3` (safe): `-c:v libx265 -c:a ac3 -b:a 640k`
-  - `Copy`: `-c copy -map 0` (remux to mkv; no quality loss, no re-encode)
-  - Audio-copy sub-option: if source audio is already EAC3/AC3 and profile allows → `-c:a copy`.
-  - HW: `HardwareAcceleration` → `-hwaccel <type> -c:v hevc_nvenc/qsv/vaapi` instead of libx265; fall back to software on failure (log warning).
-  - x265 flags: `-pix_fmt yuv420p` + preset; `eac3` encoder native in modern ffmpeg (`-strict experimental` harmless); keep per-host encoder check.
-- [ ] Output to temp, then **atomic rename** to target path (no half files in scans). Buffer in plugin data dir may be a different filesystem → `File.Move` throws across volumes: write temp inside target movie folder (hidden) or fall back to copy+delete.
-- [ ] Clean up original buffer after success; on error keep buffer until debug analysis (default: clean up).
-- [ ] Errors: ffmpeg missing, encoder unavailable (EAC3 experimental!), disk full, permissions.
+- [x] `TrailerConvertService` (2026-12-20) with profiles:
+  - `HevcEac3` (default): `-c:v libx265 -preset medium -crf 20 -pix_fmt yuv420p -c:a eac3 -b:a 640k -strict experimental`
+  - `HevcAc3` (safe): `-c:v libx265 -preset medium -crf 20 -pix_fmt yuv420p -c:a ac3 -b:a 640k`
+  - `Copy`: `-map 0 -c copy` (remux to mkv; no quality loss, no re-encode)
+  - Audio-copy sub-option: probes first audio stream via `ffprobe`; copies `eac3`/`ac3` directly when compatible (`ffprobe` failures ignored safely).
+  - HW: `HardwareAcceleration` -> `hevc_nvenc`/`hevc_qsv`/`hevc_vaapi`; EAC3 encoder errors downgrade to `HevcAc3` preserving HW, and HW failures fall back to CPU (`libx265`) with warning log.
+- [x] `TrailerPathHelper.AtomicPlaceFileAsync`: direct move in same directory or async stream to hidden sibling `.tmp` inside target directory + atomic overwrite `File.Move`, leaving zero `.tmp` leftovers.
+- [x] Unit tests (`ProcessRunnerTests`, `TrailerDownloadServiceTests`, `TrailerConvertServiceTests`) + real `/usr/bin/ffmpeg` lavfi smoke test (`hevc` + `eac3` verified via `ffprobe`).
+- [ ] Buffer retention on error when `DebugMode=true` (optional Phase 6 `TrailerPipeline` orchestration concern).
 - **Acceptance:** output = valid MKV with HEVC video + EAC3 audio; playable in Jellyfin; Copy profile preserves source quality.
 
 ### Phase 6 — Orchestration, triggers & skip logic
@@ -262,5 +259,5 @@ Item (movie/series/season)
 
 ## 8. Next concrete step
 
-1. Phase 3: implement `TrailerDiscoveryService` (TMDB `/movie/{id}/videos`, `/tv/{id}/videos`, `/tv/{id}/season/{n}/episode/1/videos`, type fallback `Trailer -> Teaser`, language ordering `PreferredLanguages -> en -> first`, 429 backoff) + mocked HTTP unit tests in `Jellyfin.Plugin.LocalTrailers.Tests`.
-2. In parallel/later: verify `pageshow` vs `viewshow`, `getVirtualFolders`, and trailer notation via Phase 9 CI E2E; verify TV-client button + Cinema Mode later on real server (open point #1).
+1. Phase 6: implement `TrailerStateStore`, `TrailerPipeline` (concurrency semaphore, skip existing, retry failed, per-item refresh + re-entrancy guard), `TrailerLibraryPostScan`, `TrailerScheduledTask`, and `TrailerApiController` + unit tests.
+2. Phases 7-9: logging/debug polish, edge cases, GitHub Actions CI (unit tests + Jellyfin 12.x container E2E), README/release packaging.

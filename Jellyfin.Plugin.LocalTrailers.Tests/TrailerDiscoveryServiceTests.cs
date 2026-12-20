@@ -283,7 +283,10 @@ public class TrailerDiscoveryServiceTests
 
         Assert.Contains(services, d => d.ServiceType == typeof(TimeProvider) && d.Lifetime == ServiceLifetime.Singleton);
         Assert.Contains(services, d => d.ServiceType == typeof(IPluginConfigurationProvider) && d.ImplementationType == typeof(PluginConfigurationProvider));
+        Assert.Contains(services, d => d.ServiceType == typeof(IProcessRunner) && d.ImplementationType == typeof(ProcessRunner));
         Assert.Contains(services, d => d.ServiceType == typeof(ITrailerDiscoveryService) && d.ImplementationType == typeof(TrailerDiscoveryService));
+        Assert.Contains(services, d => d.ServiceType == typeof(ITrailerDownloadService) && d.ImplementationType == typeof(TrailerDownloadService));
+        Assert.Contains(services, d => d.ServiceType == typeof(ITrailerConvertService) && d.ImplementationType == typeof(TrailerConvertService));
     }
 
     private static TrailerDiscoveryService CreateService(

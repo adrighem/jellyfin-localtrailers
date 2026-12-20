@@ -18,6 +18,9 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.TryAddSingleton(TimeProvider.System);
         serviceCollection.AddSingleton<IPluginConfigurationProvider, PluginConfigurationProvider>();
+        serviceCollection.AddSingleton<IProcessRunner, ProcessRunner>();
         serviceCollection.AddSingleton<ITrailerDiscoveryService, TrailerDiscoveryService>();
+        serviceCollection.AddSingleton<ITrailerDownloadService, TrailerDownloadService>();
+        serviceCollection.AddSingleton<ITrailerConvertService, TrailerConvertService>();
     }
 }
