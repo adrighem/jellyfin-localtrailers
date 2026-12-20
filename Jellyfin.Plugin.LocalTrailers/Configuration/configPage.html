@@ -129,6 +129,57 @@
                 margin: .25em 0 0;
                 padding-left: 1.2em;
             }
+
+            #LocalTrailersConfigPage .lt-errors {
+                display: flex;
+                flex-direction: column;
+                gap: .6em;
+            }
+
+            #LocalTrailersConfigPage .lt-error-item {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 1em;
+                padding: .65em .85em;
+                background: var(--lt-field-bg);
+                border: 1px solid var(--lt-field-border);
+                border-radius: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-error-meta {
+                color: var(--lt-text);
+                font-weight: 600;
+                margin-bottom: .25em;
+            }
+
+            #LocalTrailersConfigPage .lt-error-msg {
+                color: var(--lt-text-secondary);
+                font-size: .85em;
+                word-break: break-word;
+            }
+
+            #LocalTrailersConfigPage .lt-retry-btn {
+                flex-shrink: 0;
+                padding: .4em .85em;
+                font: inherit;
+                font-size: .85em;
+                font-weight: 600;
+                color: var(--lt-text);
+                background: var(--lt-field-bg);
+                border: 1px solid var(--lt-accent);
+                border-radius: .25em;
+                cursor: pointer;
+            }
+
+            #LocalTrailersConfigPage .lt-retry-btn:hover:not(:disabled) {
+                background: var(--lt-accent);
+            }
+
+            #LocalTrailersConfigPage .lt-retry-btn:disabled {
+                opacity: .6;
+                cursor: default;
+            }
         </style>
         <div data-role="content">
             <div class="content-primary">
@@ -228,6 +279,10 @@
                         </button>
                     </div>
                 </form>
+                <div class="lt-config">
+                    <h2 class="lt-section-title">Recent errors</h2>
+                    <div id="ltErrors" class="lt-errors" role="region" aria-label="Recent errors"><span class="lt-hint">Loading recent errors…</span></div>
+                </div>
             </div>
         </div>
         <script type="text/javascript">
@@ -548,6 +603,80 @@
                     });
                 }
 
+                function renderErrors(entries) {
+                    var container = field('ltErrors');
+                    container.textContent = '';
+                    if (!entries || entries.length === 0) {
+                        var empty = document.createElement('span');
+                        empty.className = 'lt-hint';
+                        empty.textContent = 'No recent errors.';
+                        container.appendChild(empty);
+                        return;
+                    }
+                    entries.forEach(function (entry) {
+                        var item = document.createElement('div');
+                        item.className = 'lt-error-item';
+
+                        var details = document.createElement('div');
+                        var meta = document.createElement('div');
+                        meta.className = 'lt-error-meta';
+                        var title = entry.Title || entry.ItemId || 'Unknown item';
+                        var attempts = typeof entry.Attempts === 'number' ? entry.Attempts : 0;
+                        meta.textContent = title + ' (Attempts: ' + attempts + ')';
+
+                        var msg = document.createElement('div');
+                        msg.className = 'lt-error-msg';
+                        msg.textContent = entry.LastError || 'Unknown error.';
+
+                        details.appendChild(meta);
+                        details.appendChild(msg);
+
+                        var retryBtn = document.createElement('button');
+                        retryBtn.type = 'button';
+                        retryBtn.className = 'lt-retry-btn';
+                        retryBtn.textContent = 'Retry';
+                        retryBtn.addEventListener('click', function () {
+                            var clickGen = loadGeneration;
+                            retryBtn.disabled = true;
+                            retryBtn.textContent = 'Retrying…';
+                            ApiClient.ajax({
+                                type: 'POST',
+                                url: ApiClient.getUrl('LocalTrailers/Process/' + encodeURIComponent(entry.ItemId) + '?force=true')
+                            }).then(function () {
+                                loadErrors(clickGen);
+                            }).catch(function () {
+                                if (clickGen === loadGeneration) {
+                                    retryBtn.disabled = false;
+                                    retryBtn.textContent = 'Retry';
+                                }
+                            });
+                        });
+
+                        item.appendChild(details);
+                        item.appendChild(retryBtn);
+                        container.appendChild(item);
+                    });
+                }
+
+                function loadErrors(gen) {
+                    return ApiClient.getJSON(ApiClient.getUrl('LocalTrailers/Errors?limit=20')).then(function (entries) {
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
+                        renderErrors(entries);
+                    }).catch(function () {
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
+                        var container = field('ltErrors');
+                        container.textContent = '';
+                        var hint = document.createElement('span');
+                        hint.className = 'lt-hint';
+                        hint.textContent = 'Could not load recent errors.';
+                        container.appendChild(hint);
+                    });
+                }
+
                 function reload() {
                     var gen = ++loadGeneration;
                     configLoaded = false;
@@ -558,6 +687,7 @@
                             return loadConfig(gen);
                         }
                     });
+                    loadErrors(gen);
                 }
 
                 document.getElementById('LocalTrailersConfigPage').addEventListener('pageshow', reload);

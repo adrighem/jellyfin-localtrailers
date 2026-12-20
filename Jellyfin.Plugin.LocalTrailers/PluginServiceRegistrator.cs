@@ -1,6 +1,7 @@
 using System;
 using Jellyfin.Plugin.LocalTrailers.Configuration;
 using Jellyfin.Plugin.LocalTrailers.Services;
+using Jellyfin.Plugin.LocalTrailers.State;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,9 +19,14 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.TryAddSingleton(TimeProvider.System);
         serviceCollection.AddSingleton<IPluginConfigurationProvider, PluginConfigurationProvider>();
+        serviceCollection.AddSingleton<IPluginPaths, PluginPaths>();
+        serviceCollection.AddSingleton<ITrailerStateStore, TrailerStateStore>();
+        serviceCollection.AddSingleton<IDebugLogWriter, DebugLogWriter>();
         serviceCollection.AddSingleton<IProcessRunner, ProcessRunner>();
+        serviceCollection.AddSingleton<IMediaLibraryAdapter, JellyfinMediaLibraryAdapter>();
         serviceCollection.AddSingleton<ITrailerDiscoveryService, TrailerDiscoveryService>();
         serviceCollection.AddSingleton<ITrailerDownloadService, TrailerDownloadService>();
         serviceCollection.AddSingleton<ITrailerConvertService, TrailerConvertService>();
+        serviceCollection.AddSingleton<ITrailerPipeline, TrailerPipeline>();
     }
 }

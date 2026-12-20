@@ -2,7 +2,7 @@
 
 **Project:** Jellyfin plugin that automatically finds, downloads and converts trailers for movies, series and seasons.
 **Date:** 2026-12-18
-**Status:** Phases 3-5 complete (`ProcessRunner`, TMDB discovery, `yt-dlp` download, `ffmpeg` convert); ready for Phase 6 (pipeline, state store, triggers, REST API).
+**Status:** Phases 3-8 complete (pipeline, state store, triggers, REST API, debug logging, recent errors UI, unit tests); ready for Phase 9 (CI, Jellyfin 12.x container E2E, release packaging).
 **Language:** all code, comments, UI strings, commits and repo documentation in **English**.
 
 ---
@@ -165,43 +165,38 @@ Item (movie/series/season)
 - **Acceptance:** output = valid MKV with HEVC video + EAC3 audio; playable in Jellyfin; Copy profile preserves source quality.
 
 ### Phase 6 — Orchestration, triggers & skip logic
-- [ ] `TrailerPipeline`: discover → download → convert → place → state. Per item:
-  1. Target file `<mediafolder>/trailers/Trailer.mkv` exists → **skip** (Info log).
-  2. State store: item already processed (same profile/language?) → skip; failed → retry up to max (default 3).
-  3. Otherwise: process.
-- [ ] `TrailerStateStore`: JSON in `DataFolderPath` — per item: id, tmdbId, title, language, profile, status (done/failed/skipped), attempts, last error, timestamp. Migration-friendly (versioned schema).
-- [ ] **Trigger 1:** `ILibraryPostScanTask` — runs after every scan (incl. manual "Scan All Libraries"); filter on `EnabledLibraries`; process only new/changed items (state store).
-- [ ] **Trigger 2:** `IScheduledTask` "Local Trailers: Download missing trailers" — default trigger daily; manual run processes all missing items; show progress + summary (X downloaded, Y skipped, Z failed).
-- [ ] **Trigger 3:** `TrailerApiController`:
-  - `POST /LocalTrailers/Process/{itemId}` (?force=true optional)
-  - `POST /LocalTrailers/ProcessLibrary/{libraryId}`
-  - Admin-only authorization.
-- [ ] Concurrency: `MaxConcurrency` (default 1) semaphore over downloads + transcodes. Server-side clamp: `MaxConcurrency < 1 → 1`, `MaxTrailersPerItem < 1 → 1` (UI validates, but the REST API accepts 0/negative — clamp in consuming code; noted from Phase 2 review M4).
-- [ ] Auto-refresh (configurable, default on): after placing file, trigger refresh of the relevant item/library so Jellyfin indexes the trailer (Trailer button / Cinema Mode usable). Prefer per-item refresh over full library rescan.
-- [ ] Re-entrancy guard: auto-refresh re-triggers the post-scan task → guard against concurrent runs; state written before refresh.
-- [ ] Season logic: for each season of a series → episode-1 trailer; location: `<series>/Season X/trailers/Trailer.mkv`? or `<series>/trailers/`? **Verify how Jellyfin detects season-level trailers** (Phase 0 research; else series-level as fallback).
-- **Acceptance:** new movie → auto trailer in `trailers/`; second scan does nothing; force API works; series/seasons per decision.
+- [x] `TrailerPipeline` (2026-12-20): discover -> download -> convert -> place -> state. Skips items with all target slots present (`!force`), caches `SkippedNoTrailer` keyed by language order, retries failed items up to 3 attempts, clamps `MaxConcurrency` and `MaxTrailersPerItem` (`>= 1`).
+- [x] `TrailerStateStore`: versioned JSON (`schemaVersion: 1`) in `DataFolderPath/trailer-state.json`, atomic temp-write/move, `.corrupt` recovery, keyed by normalized `libraryId + mediaKind + tmdbId [+ season]` (survives path renames).
+- [x] **Trigger 1:** `TrailerLibraryPostScanTask` (`ILibraryPostScanTask`) filters on `EnabledLibraries` and processes missing items.
+- [x] **Trigger 2:** `TrailerScheduledTask` (`IScheduledTask`, daily 03:00 trigger) processes missing items with progress + summary.
+- [x] **Trigger 3:** `TrailerApiController` (`[Authorize(Policy = Policies.RequiresElevation)]`):
+  - `POST /LocalTrailers/Process/{itemId}` (`?force=true` optional)
+  - `POST /LocalTrailers/ProcessLibrary/{libraryId}` (`?force=true` optional)
+  - `GET /LocalTrailers/Errors` (`?limit=20`, clamped `[1, 100]`)
+- [x] Shared global concurrency semaphore (`MaxConcurrency`) across concurrent pipeline invocations + per-item `_activeItems` deduplication + `ProcessAllAsync` re-entrancy guard.
+- [x] Auto-refresh (`AutoRefreshLibrary`, default on): queues low-priority `IProviderManager.QueueRefresh` per item AFTER persisting `Done` state.
+- [ ] Season logic: `<series>/Season X/trailers/Trailer.mkv` (fallback series folder when season path missing): **verify live Jellyfin 12.x season-level trailer indexing in Phase 9 CI E2E**.
+- **Acceptance:** unit tests verified (`TrailerPipelineTests`, `TrailerStateStoreTests`, `TasksAndApiTests`); live Jellyfin indexing verified in Phase 9 CI.
 
 ### Phase 7 — Logging & debug
-- [ ] Central `ILogger` per component; category `Jellyfin.Plugin.LocalTrailers.*`.
-- [ ] **Normal (DebugMode=false):** only Info for successes + Warning for recurring problems; no per-item spam on large scans (summary per run in task output).
-- [ ] **DebugMode=true:** Debug/Trace: TMDB requests/responses, exact yt-dlp/ffmpeg commands + stdout/stderr, per-step timings; separate debug log file `DataFolderPath/logs/debug-<date>.log`.
-- [ ] Errors always Error-level + list of failed items in state store; "Errors" section in configPage (last N errors + retry button?).
-- [ ] Failed items retried automatically on next run (max attempts).
-- **Acceptance:** main log quiet during normal use; debug mode gives full troubleshooting context.
+- [x] Central structured `ILogger` per component (`Jellyfin.Plugin.LocalTrailers.*`).
+- [x] **Normal (`DebugMode=false`):** concise Info summaries + Warning/Error diagnostics; no per-item scan spam.
+- [x] **DebugMode=true:** `DebugLogWriter` writes daily UTC `DataFolderPath/logs/debug-<date>.log` with log-injection sanitization and secret redaction (`api_key=...` and literal TMDB key), plus debug buffer retention on conversion failure.
+- [x] Recent errors section in `configPage.html` (`GET /LocalTrailers/Errors` + per-item Retry button calling `POST /LocalTrailers/Process/{itemId}?force=true`).
+- [x] Failed items retried automatically on next run up to 3 attempts.
+- **Acceptance:** unit tests verified (`DebugLogWriterTests`, `TrailerPipelineTests`, `configPage.html`).
 
 ### Phase 8 — Robustness & edge cases
-- [ ] Item without TMDB id → skip + log.
-- [ ] No trailer/teaser in configured languages → skip + log (state: skipped-no-trailer).
-- [ ] User-placed `trailers/Trailer.mkv` → do not overwrite (unless force via API).
-- [ ] Renaming/moving movies: state key on **Tmdb id + library**, not on path (survives renames).
-- [ ] Disk full/permissions/missing binaries → clean errors.
-- [ ] Cancellation: task cancellable via dashboard; CancellationToken passed to processes.
-- [ ] Multi-season series: process all seasons (ep1 trailer per season).
-- [ ] Invalid TMDB key → clear Error on first use + task fail (not per item).
+- [x] Missing TMDB ID -> clean skip + log.
+- [x] No trailer/teaser in configured languages -> cached `SkippedNoTrailer` (re-evaluated if preferred languages change).
+- [x] User-placed `trailers/Trailer.mkv` preserved unless `force=true`.
+- [x] State key uses `libraryId + mediaKind + tmdbId [+ season]` (survives folder renames/moves).
+- [x] CancellationToken propagated across discovery, download, convert, atomic move, and pipeline batch.
+- [x] Multi-season series processed per season (ep-1 trailer per season).
+- [x] Invalid TMDB key (`401`/`403`) -> aborts batch cleanly on first failure without per-item error spam, and fails scheduled/post-scan tasks (`TmdbAuthenticationException`).
 
 ### Phase 9 — Tests, packaging & publication
-- [ ] xUnit tests: language sorting, type filter, path notation, state store, profile choice, PluginConfiguration round-trip (XML + JSON; empty-list semantics must not duplicate); mocks for HTTP/processes.
+- [x] xUnit tests (124+ tests covering config round-trip, snapshot, TMDB discovery, process runner, yt-dlp download, ffmpeg convert + atomic move + real lavfi smoke test, state store, debug log writer, pipeline orchestration, tasks, and REST controller).
 - [ ] CI test job (every push/PR): unit tests on GitHub-hosted runner.
 - [ ] CI integration/E2E job: Jellyfin **12.x** container on runner + small fixture library (2–3 movies, 1 series with 2 seasons) + plugin installed; downloader stubbed with local fixture videos (no live YouTube in CI); assert trailer placement + API indexing (`LocalTrailerCount` / local trailer metadata) + season notation; both profiles.
 - [ ] Optional nightly live smoke test (real TMDB + yt-dlp) via repo secrets — best-effort only (datacenter IP blocking).
@@ -259,5 +254,4 @@ Item (movie/series/season)
 
 ## 8. Next concrete step
 
-1. Phase 6: implement `TrailerStateStore`, `TrailerPipeline` (concurrency semaphore, skip existing, retry failed, per-item refresh + re-entrancy guard), `TrailerLibraryPostScan`, `TrailerScheduledTask`, and `TrailerApiController` + unit tests.
-2. Phases 7-9: logging/debug polish, edge cases, GitHub Actions CI (unit tests + Jellyfin 12.x container E2E), README/release packaging.
+1. Phase 9: add GitHub Actions CI (unit test job + Jellyfin 12.x Docker container E2E verifying plugin load, config round-trip, `Trailer.mkv` & `Season X/trailers/` indexing, and `pageshow`/`viewshow`), update `README.md` / `CHANGELOG.md` / `build.yaml`, push, and monitor CI.

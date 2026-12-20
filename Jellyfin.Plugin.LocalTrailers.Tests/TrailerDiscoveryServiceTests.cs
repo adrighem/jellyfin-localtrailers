@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Jellyfin.Plugin.LocalTrailers.Configuration;
 using Jellyfin.Plugin.LocalTrailers.Models;
 using Jellyfin.Plugin.LocalTrailers.Services;
+using Jellyfin.Plugin.LocalTrailers.State;
 using MediaBrowser.Controller;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -283,10 +284,15 @@ public class TrailerDiscoveryServiceTests
 
         Assert.Contains(services, d => d.ServiceType == typeof(TimeProvider) && d.Lifetime == ServiceLifetime.Singleton);
         Assert.Contains(services, d => d.ServiceType == typeof(IPluginConfigurationProvider) && d.ImplementationType == typeof(PluginConfigurationProvider));
+        Assert.Contains(services, d => d.ServiceType == typeof(IPluginPaths) && d.ImplementationType == typeof(PluginPaths));
+        Assert.Contains(services, d => d.ServiceType == typeof(ITrailerStateStore) && d.ImplementationType == typeof(TrailerStateStore));
+        Assert.Contains(services, d => d.ServiceType == typeof(IDebugLogWriter) && d.ImplementationType == typeof(DebugLogWriter));
         Assert.Contains(services, d => d.ServiceType == typeof(IProcessRunner) && d.ImplementationType == typeof(ProcessRunner));
+        Assert.Contains(services, d => d.ServiceType == typeof(IMediaLibraryAdapter) && d.ImplementationType == typeof(JellyfinMediaLibraryAdapter));
         Assert.Contains(services, d => d.ServiceType == typeof(ITrailerDiscoveryService) && d.ImplementationType == typeof(TrailerDiscoveryService));
         Assert.Contains(services, d => d.ServiceType == typeof(ITrailerDownloadService) && d.ImplementationType == typeof(TrailerDownloadService));
         Assert.Contains(services, d => d.ServiceType == typeof(ITrailerConvertService) && d.ImplementationType == typeof(TrailerConvertService));
+        Assert.Contains(services, d => d.ServiceType == typeof(ITrailerPipeline) && d.ImplementationType == typeof(TrailerPipeline));
     }
 
     private static TrailerDiscoveryService CreateService(
