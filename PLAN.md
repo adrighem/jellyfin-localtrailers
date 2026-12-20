@@ -2,7 +2,7 @@
 
 **Project:** Jellyfin plugin that automatically finds, downloads and converts trailers for movies, series and seasons.
 **Date:** 2026-12-18
-**Status:** requirements locked via product Q&A (3 batches); ready to build.
+**Status:** Phase 2 complete; ready for Phase 3 (TMDB discovery).
 **Language:** all code, comments, UI strings, commits and repo documentation in **English**.
 
 ---
@@ -28,7 +28,7 @@
 | 15 | Auto-refresh | **Configurable** (default on): plugin triggers library/item refresh after download |
 | 16 | TMDB API key | User **already has one**; goes in plugin config field |
 | 17 | Name | **Local Trailers** (repo `adrighem/jellyfin-localtrailers`, assembly `Jellyfin.Plugin.LocalTrailers`, generate unique GUID). Renamed 2026-12-19 from "JellyTrailer": collision with existing `fl4pj4ck/JellyTrailers` (same niche, near-identical name); "Local Trailers" matches Jellyfin's own terminology and the official "Local Intros" plugin pattern |
-| 18 | Test environment | **No local Docker / no local Jellyfin server** (dev host = nspawn container `henk`). Server-side tests run in **GitHub Actions CI**: Jellyfin 12.x container on runner + fixture library + stubbed downloader. Live yt-dlp/TMDB checks from dev machine (residential IP). TV-client notation check later on real server. Toolchain (root): .NET 10 SDK via Microsoft `dotnet-install.sh` (no apt package on Debian sid) → `/usr/share/dotnet`; yt-dlp standalone binary → `/usr/local/bin` (self-update) |
+| 18 | Test environment | **No local Docker / no local Jellyfin server** (dev host = nspawn container `henk`). Server-side tests run in **GitHub Actions CI**: Jellyfin 12.x container on runner + fixture library + stubbed downloader. Live yt-dlp/TMDB checks from dev machine (residential IP). TV-client notation check later on real server. Toolchain (dev): .NET 10/11 SDK via brew/Microsoft; `yt-dlp` via Debian `apt` (standalone `/usr/local/bin/yt-dlp` deferred) |
 
 ---
 
@@ -128,8 +128,9 @@ Item (movie/series/season)
   - `YtDlpCookiesFile` (optional → `--cookies`; age/geo-restricted trailers)
   - `DebugMode` (bool, default false)
   - `MaxConcurrency` (int, default 1)
-- [x] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning; save = refetch → mutate → POST (preserves unknown fields); scoped CSS inside page div, `pageshow` wiring. Architect review 2026-12-19 (verdict: ship-with-fixes, all applied): library-load failure no longer wipes `EnabledLibraries` on save; unknown enum values round-trip as disabled option instead of silent reset; a11y (`role="alert"` errors, `role="group"` libraries); `VALIDATED_FIELDS` dedup; redundant `return false` removed.
-- [ ] Test config save/load + reload — deferred to Phase 9 CI smoke test (no local server, decision 18); add XML/JSON round-trip unit test (empty-list semantics) when the xUnit project lands.
+- [x] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning; save = refetch → mutate → POST (preserves unknown fields); scoped CSS inside page div, `pageshow` wiring. Architect review 2026-12-19 (verdict: ship-with-fixes, all applied): library-load failure no longer wipes `EnabledLibraries` on save; unknown enum values round-trip as disabled option instead of silent reset; a11y (`role="alert"` errors, `role="group"` libraries); `VALIDATORS` dedup; redundant `return false` removed.
+- [x] Phase 2 hardening & unit tests (2026-12-20): load generation guard + disabled Save until load/during submit (prevents partial-load overwrite), `hideLoadingMsg()` on save error, zero-library detection preserves existing `EnabledLibraries` selection, stale unknown enum option cleanup, `aria-invalid`/`aria-describedby`/`role="status"`/`<h2>` headings/`:focus-visible` a11y fixes; server-side `Normalize()` + `UpdateConfiguration` override + clamping/null-safe setters on `PluginConfiguration`; hardened `VerifyPluginGuid` (file existence + strict UUID regex); xUnit test suite (`Jellyfin.Plugin.LocalTrailers.Tests`) covering XML/JSON round-trip, `xsi:nil` lists, clamping, normalization, and `Plugin.GetPages()`/`UpdateConfiguration()`.
+- [ ] Test live server config save/load + UI events (`pageshow` vs `viewshow`, `getUserViews` vs `getVirtualFolders`): deferred to Phase 9 CI smoke test (no local server, decision 18).
 - **Acceptance:** all settings persist; changes take effect immediately in pipeline — verified in Phase 9 CI.
 - **Known edge (pre-existing; address in Phase 3+):** library scan finding zero movie/TV views leaves the picker empty; saving then writes `EnabledLibraries = []`, which under "empty = all" silently widens any prior specific selection to all libraries. When Phase 3 consumes the list, distinguish "no libraries found" from "all".
 
@@ -241,7 +242,7 @@ Item (movie/series/season)
 2. **EAC3 experimental:** check ffmpeg build on target host; if unavailable → default profile automatically falls back to HEVC+AC3 with warning.
 3. **State store format:** JSON v1 (simple); SQLite only if needed.
 4. **Repo owner:** resolved — `adrighem/jellyfin-localtrailers` (renamed from `JellyTrailer` on 2026-12-19; collaborator `bolderbast` with push access).
-5. **CRF quality defaults:** proposal 20 (x265) / 23 (x264); finalize in Phase 2.
+5. **CRF quality defaults:** proposal 20 (x265) / 23 (x264); deferred to Phase 5 (`TrailerConvertService`) rather than Phase 2 config.
 
 ---
 
@@ -262,6 +263,5 @@ Item (movie/series/season)
 
 ## 8. Next concrete step
 
-1. Phase 0: .NET 10 SDK + yt-dlp on dev machine (henk, no Docker); TMDB key; GUID; EAC3 check on deployment host.
-2. Phase 1: scaffold + first build; CI test harness (Jellyfin 12.x container in GitHub Actions) built in Phase 9.
-3. In parallel: verify trailer notation via CI E2E (API-level); TV-client button + Cinema Mode verified later on real server (open point #1).
+1. Phase 3: implement `TrailerDiscoveryService` (TMDB `/movie/{id}/videos`, `/tv/{id}/videos`, `/tv/{id}/season/{n}/episode/1/videos`, type fallback `Trailer -> Teaser`, language ordering `PreferredLanguages -> en -> first`, 429 backoff) + mocked HTTP unit tests in `Jellyfin.Plugin.LocalTrailers.Tests`.
+2. In parallel/later: verify `pageshow` vs `viewshow`, `getVirtualFolders`, and trailer notation via Phase 9 CI E2E; verify TV-client button + Cinema Mode later on real server (open point #1).

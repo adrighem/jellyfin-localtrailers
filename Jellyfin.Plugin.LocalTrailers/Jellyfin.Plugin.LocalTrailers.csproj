@@ -37,11 +37,20 @@
   -->
   <Target Name="VerifyPluginGuid" BeforeTargets="BeforeBuild">
     <PropertyGroup>
-      <_GuidBuildYaml>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../build.yaml')), 'guid:\s*%22([^%22]+)%22').Groups[1].Value.ToLowerInvariant())</_GuidBuildYaml>
-      <_GuidPluginCs>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Plugin.cs')), 'Guid\.Parse\(%22([^%22]+)%22\)').Groups[1].Value.ToLowerInvariant())</_GuidPluginCs>
-      <_GuidConfigPage>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Configuration/configPage.html')), 'pluginId\s*=\s*%27([^%27]+)%27').Groups[1].Value.ToLowerInvariant())</_GuidConfigPage>
+      <_BuildYamlPath>$(MSBuildProjectDirectory)/../build.yaml</_BuildYamlPath>
+      <_PluginCsPath>$(MSBuildProjectDirectory)/Plugin.cs</_PluginCsPath>
+      <_ConfigPagePath>$(MSBuildProjectDirectory)/Configuration/configPage.html</_ConfigPagePath>
+      <_UuidPattern>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}</_UuidPattern>
     </PropertyGroup>
-    <Error Condition="'$(_GuidBuildYaml)' == '' Or '$(_GuidBuildYaml)' != '$(_GuidPluginCs)' Or '$(_GuidBuildYaml)' != '$(_GuidConfigPage)'" Text="Plugin GUID mismatch. build.yaml='$(_GuidBuildYaml)' Plugin.cs='$(_GuidPluginCs)' configPage.html='$(_GuidConfigPage)'. All three must equal the build.yaml value." />
+    <Error Condition="!Exists('$(_BuildYamlPath)')" Text="VerifyPluginGuid: missing $(_BuildYamlPath)." />
+    <Error Condition="!Exists('$(_PluginCsPath)')" Text="VerifyPluginGuid: missing $(_PluginCsPath)." />
+    <Error Condition="!Exists('$(_ConfigPagePath)')" Text="VerifyPluginGuid: missing $(_ConfigPagePath)." />
+    <PropertyGroup>
+      <_GuidBuildYaml>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_BuildYamlPath)')), '(?m)^guid:\s*[%27%22]?($(_UuidPattern))[%27%22]?[ \t\r]*$').Groups[1].Value.ToLowerInvariant())</_GuidBuildYaml>
+      <_GuidPluginCs>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_PluginCsPath)')), '(?m)_pluginId\s*=\s*(?:Guid\.Parse|new\s+Guid)\(\s*%22($(_UuidPattern))%22\s*\)').Groups[1].Value.ToLowerInvariant())</_GuidPluginCs>
+      <_GuidConfigPage>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ConfigPagePath)')), '(?m)pluginId\s*=\s*[%27%22]($(_UuidPattern))[%27%22]').Groups[1].Value.ToLowerInvariant())</_GuidConfigPage>
+    </PropertyGroup>
+    <Error Condition="'$(_GuidBuildYaml)' == '' Or '$(_GuidBuildYaml)' != '$(_GuidPluginCs)' Or '$(_GuidBuildYaml)' != '$(_GuidConfigPage)'" Text="Plugin GUID mismatch or invalid UUID. build.yaml='$(_GuidBuildYaml)' Plugin.cs='$(_GuidPluginCs)' configPage.html='$(_GuidConfigPage)'. All three must be valid UUIDs matching build.yaml." />
   </Target>
 
 </Project>

@@ -58,7 +58,11 @@
 
             #LocalTrailersConfigPage .lt-input:focus {
                 border-color: var(--lt-accent);
-                outline: none;
+            }
+
+            #LocalTrailersConfigPage .lt-input:focus-visible {
+                outline: 2px solid var(--lt-accent);
+                outline-offset: 1px;
             }
 
             #LocalTrailersConfigPage .lt-input.lt-invalid {
@@ -129,27 +133,27 @@
         <div data-role="content">
             <div class="content-primary">
                 <form id="LocalTrailersConfigForm" class="lt-config" autocomplete="off" novalidate>
-                    <div id="ltTmdbWarning" class="lt-warning" hidden>
+                    <div id="ltTmdbWarning" class="lt-warning" role="status" aria-live="polite" hidden>
                         No TMDB API key configured. Trailer discovery will be skipped until a key is set.
                     </div>
 
-                    <div class="lt-section-title">The Movie Database</div>
+                    <h2 class="lt-section-title">The Movie Database</h2>
                     <div class="lt-field">
                         <label class="lt-label" for="ltTmdbApiKey">TMDB API key</label>
                         <input type="text" id="ltTmdbApiKey" class="lt-input" spellcheck="false">
                         <div class="lt-hint">v3 key from themoviedb.org. Required for trailer discovery.</div>
                     </div>
 
-                    <div class="lt-section-title">Trailers</div>
+                    <h2 class="lt-section-title">Trailers</h2>
                     <div class="lt-field">
                         <label class="lt-label" for="ltPreferredLanguages">Preferred languages</label>
-                        <input type="text" id="ltPreferredLanguages" class="lt-input" spellcheck="false" placeholder="nl, en">
-                        <div class="lt-hint">Comma-separated language codes (2–3 letters), in priority order. Leave empty for the default (nl, en).</div>
+                        <input type="text" id="ltPreferredLanguages" class="lt-input" spellcheck="false" placeholder="nl, en" aria-describedby="ltPreferredLanguagesHint ltPreferredLanguagesError">
+                        <div id="ltPreferredLanguagesHint" class="lt-hint">Comma-separated language codes (2–3 letters), in priority order. Leave empty for the default (nl, en).</div>
                         <div class="lt-field-error" role="alert" id="ltPreferredLanguagesError" hidden></div>
                     </div>
                     <div class="lt-field">
                         <label class="lt-label" for="ltMaxTrailers">Maximum trailers per item</label>
-                        <input type="number" id="ltMaxTrailers" class="lt-input" min="1" step="1">
+                        <input type="number" id="ltMaxTrailers" class="lt-input" min="1" step="1" aria-describedby="ltMaxTrailersError">
                         <div class="lt-field-error" role="alert" id="ltMaxTrailersError" hidden></div>
                     </div>
                     <div class="lt-field">
@@ -166,7 +170,7 @@
                         <div class="lt-hint">Leave all unchecked to process all movie and TV libraries.</div>
                     </div>
 
-                    <div class="lt-section-title">Transcoding</div>
+                    <h2 class="lt-section-title">Transcoding</h2>
                     <div class="lt-field">
                         <label class="lt-label" for="ltTranscodeProfile">Transcode profile</label>
                         <select id="ltTranscodeProfile" class="lt-input">
@@ -186,27 +190,27 @@
                     </div>
                     <div class="lt-field">
                         <label class="lt-label" for="ltMaxConcurrency">Maximum concurrent downloads</label>
-                        <input type="number" id="ltMaxConcurrency" class="lt-input" min="1" step="1">
+                        <input type="number" id="ltMaxConcurrency" class="lt-input" min="1" step="1" aria-describedby="ltMaxConcurrencyError">
                         <div class="lt-field-error" role="alert" id="ltMaxConcurrencyError" hidden></div>
                     </div>
 
-                    <div class="lt-section-title">Advanced</div>
+                    <h2 class="lt-section-title">Advanced</h2>
                     <div class="lt-field">
                         <label class="lt-label" for="ltYtDlpPath">yt-dlp path</label>
-                        <input type="text" id="ltYtDlpPath" class="lt-input" spellcheck="false" placeholder="yt-dlp">
-                        <div class="lt-hint">Path to the yt-dlp executable. Leave empty to use PATH.</div>
+                        <input type="text" id="ltYtDlpPath" class="lt-input" spellcheck="false" placeholder="yt-dlp" aria-describedby="ltYtDlpPathHint ltYtDlpPathError">
+                        <div id="ltYtDlpPathHint" class="lt-hint">Path to the yt-dlp executable. Leave empty to use PATH.</div>
                         <div class="lt-field-error" role="alert" id="ltYtDlpPathError" hidden></div>
                     </div>
                     <div class="lt-field">
                         <label class="lt-label" for="ltFfmpegPath">ffmpeg path</label>
-                        <input type="text" id="ltFfmpegPath" class="lt-input" spellcheck="false" placeholder="ffmpeg">
-                        <div class="lt-hint">Path to the ffmpeg executable. Leave empty to use PATH.</div>
+                        <input type="text" id="ltFfmpegPath" class="lt-input" spellcheck="false" placeholder="ffmpeg" aria-describedby="ltFfmpegPathHint ltFfmpegPathError">
+                        <div id="ltFfmpegPathHint" class="lt-hint">Path to the ffmpeg executable. Leave empty to use PATH.</div>
                         <div class="lt-field-error" role="alert" id="ltFfmpegPathError" hidden></div>
                     </div>
                     <div class="lt-field">
                         <label class="lt-label" for="ltYtDlpCookiesFile">Cookies file</label>
-                        <input type="text" id="ltYtDlpCookiesFile" class="lt-input" spellcheck="false" placeholder="/path/to/cookies.txt">
-                        <div class="lt-hint">Optional Netscape-format cookies file, passed to yt-dlp as --cookies (for age- or geo-restricted trailers).</div>
+                        <input type="text" id="ltYtDlpCookiesFile" class="lt-input" spellcheck="false" placeholder="/path/to/cookies.txt" aria-describedby="ltYtDlpCookiesFileHint ltYtDlpCookiesFileError">
+                        <div id="ltYtDlpCookiesFileHint" class="lt-hint">Optional Netscape-format cookies file, passed to yt-dlp as --cookies (for age- or geo-restricted trailers).</div>
                         <div class="lt-field-error" role="alert" id="ltYtDlpCookiesFileError" hidden></div>
                     </div>
                     <div class="lt-field">
@@ -232,7 +236,10 @@
 
                 var pluginId = 'e7823ea9-08bc-42ef-9eb4-558469c66827';
                 var form = document.getElementById('LocalTrailersConfigForm');
-                var librariesLoadFailed = false;
+                var saveButton = form.querySelector('button[type="submit"]');
+                var loadGeneration = 0;
+                var configLoaded = false;
+                var preserveEnabledLibraries = false;
 
                 function field(id) {
                     return document.getElementById(id);
@@ -243,6 +250,7 @@
                     var error = field(id + 'Error');
                     if (input) {
                         input.classList.add('lt-invalid');
+                        input.setAttribute('aria-invalid', 'true');
                     }
                     if (error) {
                         error.textContent = message;
@@ -255,6 +263,7 @@
                     var error = field(id + 'Error');
                     if (input) {
                         input.classList.remove('lt-invalid');
+                        input.removeAttribute('aria-invalid');
                     }
                     if (error) {
                         error.hidden = true;
@@ -339,7 +348,7 @@
 
                 /* One entry per validated field: id names the input, key names the value it
                    contributes to the saved config, and check() returns either
-                   { ok: true, value } or { ok: false, error, message } — error is the inline
+                   { ok: true, value } or { ok: false, error, message }: error is the inline
                    hint under the input, message the entry in the form-level error list. */
                 var VALIDATORS = [
                     {
@@ -422,6 +431,10 @@
 
                 function setSelectedOption(selectId, value) {
                     var select = field(selectId);
+                    var staleUnknown = select.querySelectorAll('option[data-lt-unknown]');
+                    for (var j = 0; j < staleUnknown.length; j++) {
+                        staleUnknown[j].remove();
+                    }
                     var options = select.options;
                     for (var i = 0; i < options.length; i++) {
                         if (options[i].value === value) {
@@ -436,6 +449,7 @@
                         option.value = value;
                         option.textContent = value + ' (unknown)';
                         option.disabled = true;
+                        option.setAttribute('data-lt-unknown', 'true');
                         select.appendChild(option);
                         option.selected = true;
                     }
@@ -470,9 +484,10 @@
                         return item.CollectionType === 'movies' || item.CollectionType === 'tvshows';
                     });
                     if (views.length === 0) {
+                        preserveEnabledLibraries = true;
                         var hint = document.createElement('span');
                         hint.className = 'lt-hint';
-                        hint.textContent = 'No movie or TV libraries found.';
+                        hint.textContent = 'No movie or TV libraries found. Saving will not change the currently selected libraries.';
                         container.appendChild(hint);
                         return;
                     }
@@ -491,25 +506,39 @@
                     });
                 }
 
-                function loadConfig() {
+                function loadConfig(gen) {
                     Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
                         Dashboard.hideLoadingMsg();
                         populate(config);
+                        configLoaded = true;
+                        saveButton.disabled = false;
                     }).catch(function (error) {
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
                         Dashboard.hideLoadingMsg();
                         Dashboard.processErrorResponse(error);
                     });
                 }
 
-                function loadLibraries() {
-                    /* Reset on every attempt: a failed load must not keep suppressing
-                       EnabledLibraries writes after a later successful retry. */
-                    librariesLoadFailed = false;
+                function loadLibraries(gen) {
                     return ApiClient.getUserViews({}, Dashboard.getCurrentUserId()).then(function (result) {
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
+                        /* Reset on active success: a prior failure or zero-view state must not keep
+                           suppressing EnabledLibraries writes after libraries become available. */
+                        preserveEnabledLibraries = false;
                         renderLibraries(result ? result.Items : []);
                     }).catch(function () {
-                        librariesLoadFailed = true;
+                        if (gen !== loadGeneration) {
+                            return;
+                        }
+                        preserveEnabledLibraries = true;
                         var container = field('ltLibraries');
                         container.innerHTML = '';
                         var hint = document.createElement('span');
@@ -519,18 +548,31 @@
                     });
                 }
 
-                document.getElementById('LocalTrailersConfigPage').addEventListener('pageshow', function () {
+                function reload() {
+                    var gen = ++loadGeneration;
+                    configLoaded = false;
+                    saveButton.disabled = true;
                     /* Chain: populate() reads the library checkboxes, so they must exist first. */
-                    loadLibraries().then(loadConfig);
-                });
+                    loadLibraries(gen).then(function () {
+                        if (gen === loadGeneration) {
+                            return loadConfig(gen);
+                        }
+                    });
+                }
+
+                document.getElementById('LocalTrailersConfigPage').addEventListener('pageshow', reload);
 
                 form.addEventListener('submit', function (event) {
                     event.preventDefault();
+                    if (!configLoaded) {
+                        return;
+                    }
                     var validated = validate();
                     if (validated === null) {
                         return;
                     }
 
+                    saveButton.disabled = true;
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.TmdbApiKey = field('ltTmdbApiKey').value.trim();
@@ -539,7 +581,7 @@
                         config.TranscodeProfile = field('ltTranscodeProfile').value;
                         config.HardwareAcceleration = field('ltHardwareAcceleration').value;
                         config.AutoRefreshLibrary = field('ltAutoRefresh').checked;
-                        if (!librariesLoadFailed) {
+                        if (!preserveEnabledLibraries) {
                             config.EnabledLibraries = Array.prototype.map.call(
                                 form.querySelectorAll('.lt-library-checkbox:checked'),
                                 function (checkbox) { return checkbox.value; }
@@ -552,8 +594,11 @@
                         config.MaxConcurrency = validated.maxConcurrency;
                         return ApiClient.updatePluginConfiguration(pluginId, config);
                     }).then(function () {
+                        saveButton.disabled = false;
                         Dashboard.processPluginConfigurationUpdateResult();
                     }).catch(function (error) {
+                        Dashboard.hideLoadingMsg();
+                        saveButton.disabled = false;
                         Dashboard.processErrorResponse(error);
                     });
                 });

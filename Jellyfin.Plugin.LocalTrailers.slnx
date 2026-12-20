@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Jellyfin.Plugin.LocalTrailers/Jellyfin.Plugin.LocalTrailers.csproj" />
+  <Project Path="Jellyfin.Plugin.LocalTrailers.Tests/Jellyfin.Plugin.LocalTrailers.Tests.csproj" />
 </Solution>

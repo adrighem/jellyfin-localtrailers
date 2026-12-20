@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.LocalTrailers.Configuration;
@@ -61,6 +63,11 @@ public enum HardwareAcceleration
 /// </remarks>
 public class PluginConfiguration : BasePluginConfiguration
 {
+    private List<string> _preferredLanguages = new();
+    private List<string> _enabledLibraries = new();
+    private int _maxTrailersPerItem = 1;
+    private int _maxConcurrency = 1;
+
     /// <summary>
     /// Gets or sets the TMDB API key (v3 key). Null or empty disables trailer discovery.
     /// </summary>
@@ -68,14 +75,22 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>
     /// Gets or sets the preferred language codes in priority order (for example nl, en).
-    /// An empty list means the default preference order (nl, en).
+    /// An empty list means the default preference order (nl, en). Null assignments are coerced to an empty list.
     /// </summary>
-    public List<string> PreferredLanguages { get; set; } = new();
+    public List<string> PreferredLanguages
+    {
+        get => _preferredLanguages;
+        set => _preferredLanguages = value ?? new();
+    }
 
     /// <summary>
-    /// Gets or sets the maximum number of trailers to download per item.
+    /// Gets or sets the maximum number of trailers to download per item. Values below 1 are clamped to 1.
     /// </summary>
-    public int MaxTrailersPerItem { get; set; } = 1;
+    public int MaxTrailersPerItem
+    {
+        get => _maxTrailersPerItem;
+        set => _maxTrailersPerItem = value < 1 ? 1 : value;
+    }
 
     /// <summary>
     /// Gets or sets the transcoding profile.
@@ -94,8 +109,13 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>
     /// Gets or sets the list of enabled library IDs. An empty list means all libraries.
+    /// Null assignments are coerced to an empty list.
     /// </summary>
-    public List<string> EnabledLibraries { get; set; } = new();
+    public List<string> EnabledLibraries
+    {
+        get => _enabledLibraries;
+        set => _enabledLibraries = value ?? new();
+    }
 
     /// <summary>
     /// Gets or sets the path to the yt-dlp executable. Null or empty means search PATH.
@@ -118,7 +138,51 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool DebugMode { get; set; }
 
     /// <summary>
-    /// Gets or sets the maximum number of items processed concurrently.
+    /// Gets or sets the maximum number of items processed concurrently. Values below 1 are clamped to 1.
     /// </summary>
-    public int MaxConcurrency { get; set; } = 1;
+    public int MaxConcurrency
+    {
+        get => _maxConcurrency;
+        set => _maxConcurrency = value < 1 ? 1 : value;
+    }
+
+    /// <summary>
+    /// Trims string fields, normalizes and deduplicates list entries, and clamps numeric bounds.
+    /// </summary>
+    public void Normalize()
+    {
+        TmdbApiKey = TmdbApiKey?.Trim();
+        YtDlpPath = YtDlpPath?.Trim();
+        FfmpegPath = FfmpegPath?.Trim();
+        YtDlpCookiesFile = YtDlpCookiesFile?.Trim();
+
+        _preferredLanguages = NormalizeStringList(_preferredLanguages, lowercase: true);
+        _enabledLibraries = NormalizeStringList(_enabledLibraries, lowercase: false);
+        _maxTrailersPerItem = _maxTrailersPerItem < 1 ? 1 : _maxTrailersPerItem;
+        _maxConcurrency = _maxConcurrency < 1 ? 1 : _maxConcurrency;
+    }
+
+    private static List<string> NormalizeStringList(List<string> source, bool lowercase)
+    {
+        var result = new List<string>();
+        var comparer = lowercase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var seen = new HashSet<string>(comparer);
+
+        foreach (var entry in source)
+        {
+            if (string.IsNullOrWhiteSpace(entry))
+            {
+                continue;
+            }
+
+            var trimmed = entry.Trim();
+            var normalized = lowercase ? trimmed.ToLower(CultureInfo.InvariantCulture) : trimmed;
+            if (seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
 }
