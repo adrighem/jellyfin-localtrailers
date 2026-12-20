@@ -131,6 +131,7 @@ Item (movie/series/season)
 - [x] `configPage.html`: form with validation (language codes, paths, profile choices), TMDB key warning; save = refetch → mutate → POST (preserves unknown fields); scoped CSS inside page div, `pageshow` wiring. Architect review 2026-12-19 (verdict: ship-with-fixes, all applied): library-load failure no longer wipes `EnabledLibraries` on save; unknown enum values round-trip as disabled option instead of silent reset; a11y (`role="alert"` errors, `role="group"` libraries); `VALIDATED_FIELDS` dedup; redundant `return false` removed.
 - [ ] Test config save/load + reload — deferred to Phase 9 CI smoke test (no local server, decision 18); add XML/JSON round-trip unit test (empty-list semantics) when the xUnit project lands.
 - **Acceptance:** all settings persist; changes take effect immediately in pipeline — verified in Phase 9 CI.
+- **Known edge (pre-existing; address in Phase 3+):** library scan finding zero movie/TV views leaves the picker empty; saving then writes `EnabledLibraries = []`, which under "empty = all" silently widens any prior specific selection to all libraries. When Phase 3 consumes the list, distinguish "no libraries found" from "all".
 
 ### Phase 3 — Trailer discovery (TMDB)
 - [ ] `TrailerDiscoveryService`:

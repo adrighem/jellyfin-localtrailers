@@ -15,6 +15,12 @@ namespace Jellyfin.Plugin.LocalTrailers;
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     /// <summary>
+    /// Plugin identity GUID. Kept in sync with build.yaml and configPage.html by the
+    /// VerifyPluginGuid MSBuild target, which fails the build on any divergence.
+    /// </summary>
+    private static readonly Guid _pluginId = Guid.Parse("e7823ea9-08bc-42ef-9eb4-558469c66827");
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Plugin"/> class.
     /// </summary>
     /// <param name="applicationPaths">Instance of the <see cref="IApplicationPaths"/> interface.</param>
@@ -29,7 +35,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Name => "Local Trailers";
 
     /// <inheritdoc />
-    public override Guid Id => Guid.Parse("e7823ea9-08bc-42ef-9eb4-558469c66827");
+    public override Guid Id => _pluginId;
 
     /// <summary>
     /// Gets the current plugin instance.

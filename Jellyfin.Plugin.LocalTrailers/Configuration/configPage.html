@@ -232,7 +232,6 @@
 
                 var pluginId = 'e7823ea9-08bc-42ef-9eb4-558469c66827';
                 var form = document.getElementById('LocalTrailersConfigForm');
-                var VALIDATED_FIELDS = ['ltPreferredLanguages', 'ltMaxTrailers', 'ltMaxConcurrency', 'ltYtDlpPath', 'ltFfmpegPath', 'ltYtDlpCookiesFile'];
                 var librariesLoadFailed = false;
 
                 function field(id) {
@@ -249,7 +248,6 @@
                         error.textContent = message;
                         error.hidden = false;
                     }
-                    return input;
                 }
 
                 function clearFieldError(id) {
@@ -265,7 +263,7 @@
                 }
 
                 function clearErrors() {
-                    VALIDATED_FIELDS.forEach(clearFieldError);
+                    VALIDATORS.forEach(function (validator) { clearFieldError(validator.id); });
                     var formError = field('ltFormError');
                     formError.hidden = true;
                     formError.innerHTML = '';
@@ -321,70 +319,105 @@
                     return parsed >= 1 ? parsed : null;
                 }
 
-                function validatePath(id, label) {
+                function checkPositiveInt(id, message) {
+                    var parsed = parsePositiveInt(id);
+                    if (parsed === null) {
+                        return { ok: false, error: 'Enter a whole number of 1 or more.', message: message };
+                    }
+                    return { ok: true, value: parsed };
+                }
+
+                function checkPath(id, label) {
                     var value = field(id).value.trim();
                     /* eslint-disable no-control-regex */
                     if (/[\x00-\x1f]/.test(value)) {
-                        setFieldError(id, label + ' must not contain control characters.');
-                        return null;
+                        var message = label + ' must not contain control characters.';
+                        return { ok: false, error: message, message: message };
                     }
-                    return value;
+                    return { ok: true, value: value };
                 }
+
+                /* One entry per validated field: id names the input, key names the value it
+                   contributes to the saved config, and check() returns either
+                   { ok: true, value } or { ok: false, error, message } — error is the inline
+                   hint under the input, message the entry in the form-level error list. */
+                var VALIDATORS = [
+                    {
+                        id: 'ltPreferredLanguages',
+                        key: 'languages',
+                        check: function () {
+                            var parsed = parseLanguages();
+                            if (parsed.invalid.length === 0) {
+                                return { ok: true, value: parsed.languages };
+                            }
+                            var codes = parsed.invalid.join(', ');
+                            return {
+                                ok: false,
+                                error: 'Invalid language code(s): ' + codes + '. Use 2–3 letter codes, comma-separated.',
+                                message: 'Invalid language code(s): ' + codes + '.'
+                            };
+                        }
+                    },
+                    {
+                        id: 'ltMaxTrailers',
+                        key: 'maxTrailers',
+                        check: function () {
+                            return checkPositiveInt('ltMaxTrailers', 'Maximum trailers per item must be a whole number of 1 or more.');
+                        }
+                    },
+                    {
+                        id: 'ltMaxConcurrency',
+                        key: 'maxConcurrency',
+                        check: function () {
+                            return checkPositiveInt('ltMaxConcurrency', 'Maximum concurrent downloads must be a whole number of 1 or more.');
+                        }
+                    },
+                    {
+                        id: 'ltYtDlpPath',
+                        key: 'ytDlpPath',
+                        check: function () {
+                            return checkPath('ltYtDlpPath', 'yt-dlp path');
+                        }
+                    },
+                    {
+                        id: 'ltFfmpegPath',
+                        key: 'ffmpegPath',
+                        check: function () {
+                            return checkPath('ltFfmpegPath', 'ffmpeg path');
+                        }
+                    },
+                    {
+                        id: 'ltYtDlpCookiesFile',
+                        key: 'cookiesFile',
+                        check: function () {
+                            return checkPath('ltYtDlpCookiesFile', 'Cookies file path');
+                        }
+                    }
+                ];
 
                 function validate() {
                     clearErrors();
                     var messages = [];
                     var firstInvalid = null;
+                    var values = {};
 
-                    var langs = parseLanguages();
-                    if (langs.invalid.length > 0) {
-                        setFieldError('ltPreferredLanguages', 'Invalid language code(s): ' + langs.invalid.join(', ') + '. Use 2–3 letter codes, comma-separated.');
-                        messages.push('Invalid language code(s): ' + langs.invalid.join(', ') + '.');
-                        firstInvalid = firstInvalid || 'ltPreferredLanguages';
-                    }
-
-                    var maxTrailers = parsePositiveInt('ltMaxTrailers');
-                    if (maxTrailers === null) {
-                        setFieldError('ltMaxTrailers', 'Enter a whole number of 1 or more.');
-                        messages.push('Maximum trailers per item must be a whole number of 1 or more.');
-                        firstInvalid = firstInvalid || 'ltMaxTrailers';
-                    }
-
-                    var maxConcurrency = parsePositiveInt('ltMaxConcurrency');
-                    if (maxConcurrency === null) {
-                        setFieldError('ltMaxConcurrency', 'Enter a whole number of 1 or more.');
-                        messages.push('Maximum concurrent downloads must be a whole number of 1 or more.');
-                        firstInvalid = firstInvalid || 'ltMaxConcurrency';
-                    }
-
-                    var ytDlpPath = validatePath('ltYtDlpPath', 'yt-dlp path');
-                    if (ytDlpPath === null) {
-                        firstInvalid = firstInvalid || 'ltYtDlpPath';
-                    }
-
-                    var ffmpegPath = validatePath('ltFfmpegPath', 'ffmpeg path');
-                    if (ffmpegPath === null) {
-                        firstInvalid = firstInvalid || 'ltFfmpegPath';
-                    }
-
-                    var cookiesFile = validatePath('ltYtDlpCookiesFile', 'Cookies file path');
-                    if (cookiesFile === null) {
-                        firstInvalid = firstInvalid || 'ltYtDlpCookiesFile';
-                    }
+                    VALIDATORS.forEach(function (validator) {
+                        var result = validator.check();
+                        if (result.ok) {
+                            values[validator.key] = result.value;
+                            return;
+                        }
+                        setFieldError(validator.id, result.error);
+                        messages.push(result.message);
+                        firstInvalid = firstInvalid || validator.id;
+                    });
 
                     if (messages.length > 0) {
                         showFormErrors(messages, firstInvalid);
                         return null;
                     }
 
-                    return {
-                        languages: langs.languages,
-                        maxTrailers: maxTrailers,
-                        maxConcurrency: maxConcurrency,
-                        ytDlpPath: ytDlpPath,
-                        ffmpegPath: ffmpegPath,
-                        cookiesFile: cookiesFile
-                    };
+                    return values;
                 }
 
                 function setSelectedOption(selectId, value) {
@@ -470,6 +503,9 @@
                 }
 
                 function loadLibraries() {
+                    /* Reset on every attempt: a failed load must not keep suppressing
+                       EnabledLibraries writes after a later successful retry. */
+                    librariesLoadFailed = false;
                     return ApiClient.getUserViews({}, Dashboard.getCurrentUserId()).then(function (result) {
                         renderLibraries(result ? result.Items : []);
                     }).catch(function () {
@@ -523,8 +559,8 @@
                 });
 
                 field('ltTmdbApiKey').addEventListener('input', updateTmdbWarning);
-                VALIDATED_FIELDS.forEach(function (id) {
-                    field(id).addEventListener('input', function () { clearFieldError(id); });
+                VALIDATORS.forEach(function (validator) {
+                    field(validator.id).addEventListener('input', function () { clearFieldError(validator.id); });
                 });
             })();
         </script>

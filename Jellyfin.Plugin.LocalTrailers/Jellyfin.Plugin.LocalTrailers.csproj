@@ -29,4 +29,19 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
   </ItemGroup>
 
+  <!--
+    Plugin GUID lives in three places that must stay in sync: build.yaml (manifest
+    source), Plugin.cs (runtime identity), configPage.html (dashboard JS). This target
+    fails the build if they diverge, so a regenerated GUID can't silently split the
+    plugin's catalog identity. build.yaml is the source of truth.
+  -->
+  <Target Name="VerifyPluginGuid" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <_GuidBuildYaml>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../build.yaml')), 'guid:\s*%22([^%22]+)%22').Groups[1].Value.ToLowerInvariant())</_GuidBuildYaml>
+      <_GuidPluginCs>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Plugin.cs')), 'Guid\.Parse\(%22([^%22]+)%22\)').Groups[1].Value.ToLowerInvariant())</_GuidPluginCs>
+      <_GuidConfigPage>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Configuration/configPage.html')), 'pluginId\s*=\s*%27([^%27]+)%27').Groups[1].Value.ToLowerInvariant())</_GuidConfigPage>
+    </PropertyGroup>
+    <Error Condition="'$(_GuidBuildYaml)' == '' Or '$(_GuidBuildYaml)' != '$(_GuidPluginCs)' Or '$(_GuidBuildYaml)' != '$(_GuidConfigPage)'" Text="Plugin GUID mismatch. build.yaml='$(_GuidBuildYaml)' Plugin.cs='$(_GuidPluginCs)' configPage.html='$(_GuidConfigPage)'. All three must equal the build.yaml value." />
+  </Target>
+
 </Project>
