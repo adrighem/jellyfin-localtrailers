@@ -51,7 +51,7 @@ generate_mkv "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/trailers/Trailer.mkv"
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
 chmod -R 777 "$WORK_DIR"
 
-echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:unstable})..."
+echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:12})..."
 docker run -d \
   --name "$CONTAINER_NAME" \
   -u "$(id -u):$(id -g)" \
@@ -218,11 +218,28 @@ if [ -z "$MOVIE_ID" ]; then
   exit 1
 fi
 
+if [ "$movie_trailer_count" -lt 1 ]; then
+  echo "No local trailers after first scan; retrying with a second library refresh..." >&2
+  curl -fsS -X POST "${AUTH_ARGS[@]}" "$BASE_URL/Library/Refresh" >/dev/null || true
+  sleep 10
+  for _ in $(seq 1 30); do
+    movie_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID/LocalTrailers")"
+    movie_trailer_count="$(echo "$movie_trailers_json" | jq 'length')"
+    if [ "$movie_trailer_count" -ge 1 ]; then
+      break
+    fi
+    sleep 1
+  done
+fi
+
 echo "Movie local trailers count: $movie_trailer_count"
 if [ "$movie_trailer_count" -lt 1 ]; then
   echo "ERROR: Expected at least 1 local trailer for Sample Movie (2024), got $movie_trailer_count." >&2
+  echo "--- Movie DTO ---" >&2
   curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID" >&2 || true
-  curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?ParentId=$MOVIE_ID" >&2 || true
+  echo >&2
+  echo "--- Full library item dump ---" >&2
+  curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&Limit=100" >&2 || true
   exit 1
 fi
 

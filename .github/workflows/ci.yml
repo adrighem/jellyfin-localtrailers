@@ -62,5 +62,5 @@ jobs:
 
       - name: Run Jellyfin E2E tests
         env:
-          JELLYFIN_IMAGE: jellyfin/jellyfin:unstable
+          JELLYFIN_IMAGE: jellyfin/jellyfin:12
         run: bash scripts/ci-jellyfin-e2e.sh dist/Jellyfin.Plugin.LocalTrailers.dll
