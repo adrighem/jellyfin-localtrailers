@@ -59,7 +59,7 @@ docker run -d \
   -v "$CONFIG_DIR:/config" \
   -v "$CACHE_DIR:/cache" \
   -v "$MEDIA_DIR:/media" \
-  "${JELLYFIN_IMAGE:-jellyfin/jellyfin:unstable}" >/dev/null
+  "${JELLYFIN_IMAGE:-jellyfin/jellyfin:12}" >/dev/null
 
 echo "Waiting for Jellyfin health endpoint..."
 healthy=false
@@ -240,6 +240,29 @@ if [ "$movie_trailer_count" -lt 1 ]; then
   echo >&2
   echo "--- Full library item dump ---" >&2
   curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&Limit=100" >&2 || true
+  echo >&2
+  echo "--- Container media tree ---" >&2
+  docker exec "$CONTAINER_NAME" ls -laR /media >&2 || true
+  echo >&2
+  echo "--- Jellyfin library database dump ---" >&2
+  docker cp "$CONTAINER_NAME:/config/data" "$WORK_DIR/jfdata" >/dev/null 2>&1 || true
+  if [ -f "$WORK_DIR/jfdata/library.db" ]; then
+    python3 - "$WORK_DIR/jfdata/library.db" >&2 <<'PYEOF' || true
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+cur = db.cursor()
+tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+print("tables:", ", ".join(tables))
+for t in tables:
+    cols = [c[1] for c in cur.execute("PRAGMA table_info('%s')" % t)]
+    if "Name" in cols and ("ExtraType" in cols or "OwnerId" in cols):
+        print("== table %s ==" % t)
+        for row in cur.execute("SELECT * FROM '%s'" % t):
+            print(dict(zip(cols, row)))
+PYEOF
+  else
+    echo "library.db not found under /config/data" >&2
+  fi
   exit 1
 fi
 
