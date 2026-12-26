@@ -28,11 +28,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# NOTE: Jellyfin's MovieResolver ignores video files whose name matches \bsample\b
+# (IsIgnoredRegex in MovieResolver.cs). A name like "Sample Movie (2024).mkv" therefore
+# never folder-virtualizes into a Movie item; the file resolves standalone with
+# IsInMixedFolder=true, which disables SearchesContainingFolderForExtras and hence
+# extras (trailer) indexing. Fixture names must avoid the word "sample".
 mkdir -p \
   "$CONFIG_DIR/plugins/LocalTrailers" \
   "$CACHE_DIR" \
-  "$MEDIA_DIR/movies/Sample Movie (2024)/trailers" \
-  "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/trailers"
+  "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers" \
+  "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers"
 
 generate_mkv() {
   local out="$1"
@@ -43,10 +48,10 @@ generate_mkv() {
 }
 
 echo "Generating synthetic MKV fixtures..."
-generate_mkv "$MEDIA_DIR/movies/Sample Movie (2024)/Sample Movie (2024).mkv"
-generate_mkv "$MEDIA_DIR/movies/Sample Movie (2024)/trailers/Trailer.mkv"
-generate_mkv "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/Sample Series S01E01.mkv"
-generate_mkv "$MEDIA_DIR/tv/Sample Series (2024)/Season 1/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/Showcase Movie (2024).mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/Showcase Series S01E01.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/Trailer.mkv"
 
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
 chmod -R 777 "$WORK_DIR"
@@ -202,7 +207,7 @@ MOVIE_ID=""
 movie_trailer_count=0
 for _ in $(seq 1 60); do
   items_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=Movie")"
-  MOVIE_ID="$(echo "$items_json" | jq -r '.Items[] | select(.Name == "Sample Movie (2024)" or .Name == "Sample Movie") | .Id' | head -n 1)"
+  MOVIE_ID="$(echo "$items_json" | jq -r '.Items[] | select(.Name == "Showcase Movie (2024)" or .Name == "Showcase Movie") | .Id' | head -n 1)"
   if [ -n "$MOVIE_ID" ]; then
     movie_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID/LocalTrailers")"
     movie_trailer_count="$(echo "$movie_trailers_json" | jq 'length')"
@@ -214,7 +219,7 @@ for _ in $(seq 1 60); do
 done
 
 if [ -z "$MOVIE_ID" ]; then
-  echo "ERROR: Sample Movie (2024) did not appear in library within 60 seconds." >&2
+  echo "ERROR: Showcase Movie (2024) did not appear in library within 60 seconds." >&2
   exit 1
 fi
 
@@ -234,7 +239,7 @@ fi
 
 echo "Movie local trailers count: $movie_trailer_count"
 if [ "$movie_trailer_count" -lt 1 ]; then
-  echo "ERROR: Expected at least 1 local trailer for Sample Movie (2024), got $movie_trailer_count." >&2
+  echo "ERROR: Expected at least 1 local trailer for Showcase Movie (2024), got $movie_trailer_count." >&2
   echo "--- Movie DTO ---" >&2
   curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$MOVIE_ID" >&2 || true
   echo >&2
