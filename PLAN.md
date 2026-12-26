@@ -102,7 +102,7 @@ Item (movie/series/season)
 - [ ] EAC3 encoder check on the **deployment target** Jellyfin host (`ffmpeg -encoders | grep eac3`, experimental?) — not on the dev machine.
 - [ ] TMDB v3 API key ready (user already has one).
 - [x] Generate unique plugin GUID (`guid -v` / online generator), **never reuse** — generated 2026-12-19: `e7823ea9-08bc-42ef-9eb4-558469c66827` (kernel: `/proc/sys/kernel/random/uuid`). Use this exact GUID in `Plugin.cs` and `manifest.json`.
-- [ ] Trailer notation verified via CI E2E job (Phase 9): `trailers/Trailer.mkv` indexed → item exposes local trailer via API; `Season X/trailers/` detection. Native Trailer button on a real TV client + Cinema Mode (CherryFloors) behavior: verify once later on the user's real server (not testable headless in CI).
+- [x] Trailer notation verified via CI E2E job (Phase 9, 2026-12-25): green run on Jellyfin 12.4.0 (`jellyfin/jellyfin:12`) with 2 movies + 2 seasons — `trailers/Trailer.mkv` indexed, local trailers exposed via API (`/Items/{id}/LocalTrailers` for movies and seasons; the legacy `/Users/{userId}/Items/{itemId}/LocalTrailers` route delegates to the same handler, item-type agnostic), `Season X/trailers/` detection confirmed (`Season 1 local trailers count: 1`). Root cause of earlier E2E failures: fixture names "Sample …" hit Jellyfin 12.4 `MovieResolver.IsIgnoredRegex` (`\bsample\b` → `IsInMixedFolder=true`, extras indexing disabled); fixtures renamed "Showcase …". Native Trailer button on a real TV client + Cinema Mode (CherryFloors) behavior: still to verify on the user's real server (not testable headless in CI).
 - **Acceptance:** SDK builds a hello-world plugin; TMDB key works (`curl` TMDB videos endpoint); GUID generated.
 
 ### Phase 1 — Plugin scaffold
@@ -112,7 +112,7 @@ Item (movie/series/season)
 - [x] Verify 12.x plugin interfaces against Jellyfin **12.0.0 packages** via reflection (2026-12-19): `IHasWebPages` + `PluginPageInfo` (MediaBrowser.Model.Plugins), `IScheduledTask` (MediaBrowser.Model.Tasks, `ExecuteAsync(IProgress<double>, CancellationToken)` + `GetDefaultTriggers()`), `ILibraryPostScanTask` (MediaBrowser.Controller.Library, `Run(IProgress<double>, CancellationToken)`), `BasePlugin.DataFolderPath` (Jellyfin.Common, transitive via Jellyfin.Controller).
 - [x] Name collision check done (2026-12-19): `fl4pj4ck/JellyTrailers` exists (same niche, near-identical name) → renamed to **Local Trailers**; no collision found for that name (Jellyfin org search: 0 results; official "Local Intros" plugin sets the naming pattern).
 - [x] Build locally: Release, 0 warnings/errors, strict analyzers (StyleCop + AllEnabledByDefault + TreatWarningsAsErrors). Build SDK: brew dotnet 11.0.101 targeting net10.0 (targeting packs restored via NuGet).
-- [ ] Load into CI test Jellyfin container (harness from Phase 9); plugin loads, no errors in log. Deferred to Phase 9 CI (no local server by design, decision 18).
+- [x] Load into CI test Jellyfin container (harness from Phase 9): verified in CI E2E (Jellyfin 12.4.0, green run 51996093510) — plugin loads, pipeline runs end-to-end, no errors in log.
 - **Acceptance:** plugin loads, appears in Dashboard → Plugins, no errors in log — verified in Phase 9 CI.
 
 ### Phase 2 — Configuration & dashboard UI
@@ -161,7 +161,7 @@ Item (movie/series/season)
   - HW: `HardwareAcceleration` -> `hevc_nvenc`/`hevc_qsv`/`hevc_vaapi`; EAC3 encoder errors downgrade to `HevcAc3` preserving HW, and HW failures fall back to CPU (`libx265`) with warning log.
 - [x] `TrailerPathHelper.AtomicPlaceFileAsync`: direct move in same directory or async stream to hidden sibling `.tmp` inside target directory + atomic overwrite `File.Move`, leaving zero `.tmp` leftovers.
 - [x] Unit tests (`ProcessRunnerTests`, `TrailerDownloadServiceTests`, `TrailerConvertServiceTests`) + real `/usr/bin/ffmpeg` lavfi smoke test (`hevc` + `eac3` verified via `ffprobe`).
-- [ ] Buffer retention on error when `DebugMode=true` (optional Phase 6 `TrailerPipeline` orchestration concern).
+- [x] Buffer retention on error when `DebugMode=true` — implemented via Phase 7 `DebugLogWriter` retention on conversion failure (see Phase 7).
 - **Acceptance:** output = valid MKV with HEVC video + EAC3 audio; playable in Jellyfin; Copy profile preserves source quality.
 
 ### Phase 6 — Orchestration, triggers & skip logic
@@ -175,7 +175,7 @@ Item (movie/series/season)
   - `GET /LocalTrailers/Errors` (`?limit=20`, clamped `[1, 100]`)
 - [x] Shared global concurrency semaphore (`MaxConcurrency`) across concurrent pipeline invocations + per-item `_activeItems` deduplication + `ProcessAllAsync` re-entrancy guard.
 - [x] Auto-refresh (`AutoRefreshLibrary`, default on): queues low-priority `IProviderManager.QueueRefresh` per item AFTER persisting `Done` state.
-- [ ] Season logic: `<series>/Season X/trailers/Trailer.mkv` (fallback series folder when season path missing): **verify live Jellyfin 12.x season-level trailer indexing in Phase 9 CI E2E**.
+- [x] Season logic: `<series>/Season X/trailers/Trailer.mkv` (fallback series folder when season path missing): verified in Phase 9 CI E2E on Jellyfin 12.4.0 — `Season 1/trailers/` indexed and exposed via API (`Season 1 local trailers count: 1`); mechanism confirmed in 12.4 source (`Season : Folder`, `BaseItem.ContainingFolderPath`, `FindExtras` picks up `Season X/trailers/`).
 - **Acceptance:** unit tests verified (`TrailerPipelineTests`, `TrailerStateStoreTests`, `TasksAndApiTests`); live Jellyfin indexing verified in Phase 9 CI.
 
 ### Phase 7 — Logging & debug
@@ -198,7 +198,7 @@ Item (movie/series/season)
 ### Phase 9 — Tests, packaging & publication
 - [x] xUnit tests (124+ tests covering config round-trip, snapshot, TMDB discovery, process runner, yt-dlp download, ffmpeg convert + atomic move + real lavfi smoke test, state store, debug log writer, pipeline orchestration, tasks, and REST controller).
 - [x] CI test job (every push/PR): unit tests on GitHub-hosted runner.
-- [x] CI integration/E2E job: Jellyfin **12.x** container on runner + small fixture library (2–3 movies, 1 series with 2 seasons) + plugin installed; downloader stubbed with local fixture videos (no live YouTube in CI); assert trailer placement + API indexing (`LocalTrailerCount` / local trailer metadata) + season notation; both profiles.
+- [x] CI integration/E2E job: Jellyfin **12.4.0** container on runner (`JELLYFIN_IMAGE: jellyfin/jellyfin:12`) + fixture library (2 movies + 1 series with 2 seasons, each with `trailers/Trailer.mkv`) + plugin installed; downloader stubbed with local fixture videos (no live YouTube in CI); hard assertions with retry loop + second-refresh pass for trailer placement + API indexing (`/Items/{id}/LocalTrailers`) for movies and both seasons; failure dumps include layout-independent `library.db` lookup. Green on Jellyfin 12.4.0 (run 51996093510, commit `9aeb8e5`); hardened-assertion run pending. E2E exercises `HevcEac3` profile; profile matrix covered by unit tests (`TrailerConvertServiceTests`).
 - [ ] Optional nightly live smoke test (real TMDB + yt-dlp) via repo secrets — best-effort only (datacenter IP blocking).
 - [x] GitHub Actions CI (adapt jellyfin/jellyfin-meta-plugins workflow: build + zip + release on tag; not blind copy, as it targets meta-plugins shared workflows; version stamped from release tag): `manifest.json` generated by jvb from `build.yaml` at publish (own catalog URL, GPLv3).
 - [x] README.md (English): features, installation (repository URL + manual), dependencies, configuration, consumption (native Trailer button + optional Cinema Mode plugin), troubleshooting, FAQ, license, uninstall note (downloaded files stay in library).

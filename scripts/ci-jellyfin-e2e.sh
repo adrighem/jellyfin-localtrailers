@@ -37,7 +37,9 @@ mkdir -p \
   "$CONFIG_DIR/plugins/LocalTrailers" \
   "$CACHE_DIR" \
   "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers" \
-  "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers"
+  "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers" \
+  "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers" \
+  "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers"
 
 generate_mkv() {
   local out="$1"
@@ -50,8 +52,12 @@ generate_mkv() {
 echo "Generating synthetic MKV fixtures..."
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/Showcase Movie (2024).mkv"
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/Showcase Movie 2 (2025).mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers/Trailer.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/Showcase Series S01E01.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/Showcase Series S02E01.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/Trailer.mkv"
 
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
 chmod -R 777 "$WORK_DIR"
@@ -251,8 +257,9 @@ if [ "$movie_trailer_count" -lt 1 ]; then
   echo >&2
   echo "--- Jellyfin library database dump ---" >&2
   docker cp "$CONTAINER_NAME:/config/data" "$WORK_DIR/jfdata" >/dev/null 2>&1 || true
-  if [ -f "$WORK_DIR/jfdata/library.db" ]; then
-    python3 - "$WORK_DIR/jfdata/library.db" >&2 <<'PYEOF' || true
+  library_db="$(find "$WORK_DIR/jfdata" -name 'library.db' -type f -print -quit 2>/dev/null || true)"
+  if [ -n "$library_db" ]; then
+    python3 - "$library_db" >&2 <<'PYEOF' || true
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 cur = db.cursor()
@@ -271,18 +278,50 @@ PYEOF
   exit 1
 fi
 
-seasons_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=Season")"
-SEASON_ID="$(echo "$seasons_json" | jq -r '.Items[0].Id // empty')"
-if [ -n "$SEASON_ID" ]; then
-  season_trailers_json="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Items/$SEASON_ID/LocalTrailers?userId=$USER_ID")"
-  season_trailer_count="$(echo "$season_trailers_json" | jq 'length')"
-  if [ "$season_trailer_count" -gt 0 ]; then
-    echo "Season 1 local trailers count: $season_trailer_count (Season 1 local trailers indexed)"
-  else
-    echo "Season 1 local trailers count: 0 (Season 1 local trailers not indexed by Jellyfin)"
+# Hard-assert local trailer indexing for the remaining fixture items (second movie
+# and both seasons), so a regression in per-item trailer attribution fails the job
+# instead of being logged as informational.
+assert_local_trailers() {
+  local item_type="$1" jq_filter="$2" label="$3"
+  local item_id="" count=""
+  for _ in $(seq 1 30); do
+    item_id="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&IncludeItemTypes=$item_type" \
+      | jq -r ".Items[] | select($jq_filter) | .Id" | head -n 1)"
+    if [ -n "$item_id" ]; then
+      count="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$item_id/LocalTrailers" | jq 'length')"
+      if [ -n "$count" ] && [ "$count" -ge 1 ]; then
+        break
+      fi
+    fi
+    sleep 1
+  done
+  if [ -z "$item_id" ]; then
+    echo "ERROR: $label did not appear in the library within 30 seconds." >&2
+    exit 1
   fi
-else
-  echo "Season 1 item not yet indexed; skipping Season 1 local trailer inspection."
-fi
+  if [ -z "$count" ] || [ "$count" -lt 1 ]; then
+    echo "No local trailers for $label after first scan; retrying with a second library refresh..." >&2
+    curl -fsS -X POST "${AUTH_ARGS[@]}" "$BASE_URL/Library/Refresh" >/dev/null || true
+    sleep 10
+    for _ in $(seq 1 30); do
+      count="$(curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items/$item_id/LocalTrailers" | jq 'length')"
+      if [ "$count" -ge 1 ]; then
+        break
+      fi
+      sleep 1
+    done
+  fi
+  if [ -z "$count" ] || [ "$count" -lt 1 ]; then
+    echo "ERROR: Expected at least 1 local trailer for $label, got '${count:-none}'." >&2
+    echo "--- Library item dump ---" >&2
+    curl -fsS "${AUTH_ARGS[@]}" "$BASE_URL/Users/$USER_ID/Items?Recursive=true&Limit=100" >&2 || true
+    exit 1
+  fi
+  echo "$label local trailers count: $count"
+}
+
+assert_local_trailers Movie '.Name == "Showcase Movie 2 (2025)"' "Showcase Movie 2 (2025)"
+assert_local_trailers Season '.IndexNumber == 1' "Season 1"
+assert_local_trailers Season '.IndexNumber == 2' "Season 2"
 
 echo "All Jellyfin E2E assertions passed!"
