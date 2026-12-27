@@ -21,6 +21,26 @@ from urllib.parse import urlsplit
 
 _KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_]+)\s*:\s*(.*)$")
 
+_VERSION_RE = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?$")
+
+
+def normalize_version(version: str) -> str:
+    """Pad a version to four numeric parts (Major.Minor.Patch.Build).
+
+    Jellyfin reports the plugin assembly version (always four parts) through
+    the /Plugins API and the dashboard builds the plugin image and
+    enable/disable URLs from it, while the server resolves those URLs against
+    the manifest version. A manifest version like "0.9" therefore 404s the
+    plugin card image (jellyfin-localtrailers issue #1), so every released
+    version must be four parts.
+    """
+    match = _VERSION_RE.match(version.strip())
+    if match is None:
+        raise ValueError(
+            f"version must be one to four dot-separated numbers, got {version!r}"
+        )
+    return ".".join(part if part is not None else "0" for part in match.groups())
+
 
 def parse_build_yaml(path: Path) -> dict[str, str]:
     """Parse scalar and folded block fields from build.yaml using stdlib only."""
@@ -277,8 +297,9 @@ def main(argv: list[str] | None = None) -> int:
         raise FileNotFoundError(f"build.yaml not found: {args.build_yaml}")
 
     fields = parse_build_yaml(args.build_yaml)
+    version = normalize_version(args.version)
     if args.meta_output is not None:
-        write_json(args.meta_output, build_meta(fields, args.version))
+        write_json(args.meta_output, build_meta(fields, version))
     if args.output is None:
         return 0
 
@@ -288,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     existing = load_existing_versions(args.existing_manifest, fields["guid"])
     manifest = build_manifest(
         build_fields=fields,
-        version=args.version,
+        version=version,
         checksum=checksum,
         source_url=args.source_url,
         existing_versions=existing,

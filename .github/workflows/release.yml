@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.9 or v0.9)'
+        description: 'Release version (e.g. 0.9.1; padded to 4-part Major.Minor.Patch.Build)'
         required: true
         type: string
 
@@ -41,13 +41,18 @@ jobs:
             tag="${GITHUB_REF_NAME}"
             raw="${tag#v}"
           fi
-          if [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            ver="${raw}.0"
-          else
+          # Jellyfin reports the assembly version (always four parts) through
+          # /Plugins and the dashboard builds the plugin image URL from it,
+          # while the server resolves that URL against the manifest version.
+          # A short version like "0.9" therefore 404s the plugin card image
+          # (issue #1), so normalize to Major.Minor.Patch.Build.
+          if [[ "$raw" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]; then
             ver="$raw"
-          fi
-          if [ -z "$ver" ]; then
-            echo "ERROR: Could not resolve release version." >&2
+            while [[ "$ver" != *.*.*.* ]]; do
+              ver="${ver}.0"
+            done
+          else
+            echo "ERROR: Release version must be 1-4 dot-separated numbers (got '${raw}')." >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

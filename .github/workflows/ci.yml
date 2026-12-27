@@ -12,6 +12,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Stamped into the assembly here and into the e2e plugin meta.json there.
+  # They must match: Jellyfin reports the assembly version via /Plugins and
+  # the dashboard builds the plugin image URL from it, while the server
+  # resolves that URL against the manifest version (issue #1).
+  PLUGIN_VERSION: 0.0.0.0
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -28,7 +35,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Build solution
-        run: dotnet build -c Release --nologo
+        # Stamp the assembly with the same version the e2e meta.json gets, so
+        # the version /Plugins reports matches meta.json (issue #1).
+        run: dotnet build -c Release --nologo -p:Version="$PLUGIN_VERSION"
 
       - name: Run tests
         run: dotnet test -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 60s

@@ -8,7 +8,9 @@ fi
 
 PLUGIN_DLL="$1"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Version written to meta.json; the image endpoint is addressed by it.
+# Version written to meta.json; must equal the assembly version stamped at
+# build time (ci.yml PLUGIN_VERSION), or the dashboard-style image URL below
+# 404s because Jellyfin matches it against the manifest version.
 PLUGIN_VERSION="${PLUGIN_VERSION:-0.0.0.0}"
 PLUGIN_GUID="e7823ea9-08bc-42ef-9eb4-558469c66827"
 PLUGIN_GUID_NODASH="e7823ea908bc42ef9eb4558469c66827"
@@ -149,8 +151,18 @@ if [ "$plugin_has_image" != "true" ]; then
   echo "$plugins_json" >&2
   exit 1
 fi
+# The dashboard builds the image URL from the version /Plugins reports (the
+# assembly version), not the meta.json version; a mismatch 404s the plugin
+# card image (issue #1), so assert they match and use the API-reported one.
+plugin_api_version="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
+  map(select((.Id // "" | ascii_downcase | gsub("-"; "")) == $guid)) | .[0].Version // empty
+')"
+if [ "$plugin_api_version" != "$PLUGIN_VERSION" ]; then
+  echo "ERROR: /Plugins reports assembly version '$plugin_api_version' but meta.json has '$PLUGIN_VERSION'; the dashboard image URL would 404 (issue #1)." >&2
+  exit 1
+fi
 image_type="$(curl -fsS -o "$WORK_DIR/plugin-image" -w "%{content_type}" \
-  "$BASE_URL/Plugins/$PLUGIN_GUID/$PLUGIN_VERSION/Image")"
+  "$BASE_URL/Plugins/$PLUGIN_GUID/$plugin_api_version/Image")"
 if [ "$image_type" != "image/png" ] || ! cmp -s "$WORK_DIR/plugin-image" "$REPO_ROOT/assets/logo.png"; then
   echo "ERROR: Plugin image endpoint did not return assets/logo.png (content type '$image_type')." >&2
   exit 1

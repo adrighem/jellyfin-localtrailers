@@ -3,7 +3,13 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (Jellyfin plugin versioning: `0.9` for this pre-1.0 release, 4-part `Major.Minor.Patch.Build` thereafter).
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Jellyfin plugin versions are always four-part `Major.Minor.Patch.Build`: the dashboard builds the plugin image URL from the assembly version while the server resolves it against the manifest version, so a short version like `0.9` 404s the plugin card image.
+
+## [0.9.1.0] - 2026-12-27
+
+### Fixed
+
+- **Plugin card image 404 in the Jellyfin dashboard (issue #1)**: v0.9 shipped meta.json version `0.9` while the assembly version is always four parts (`0.9.0.0`); Jellyfin builds the dashboard image URL from the assembly version but resolves it against the manifest version, so `/Plugins/{id}/0.9.0.0/Image` returned 404. Releases now always ship four-part versions: the release workflow normalizes the tag/dispatch input to `Major.Minor.Patch.Build`, `generate-manifest.py` pads short versions, and the CI e2e asserts the version reported by `/Plugins` equals the meta.json version before fetching the plugin image.
 
 ## [0.9] - 2026-12-27
 
