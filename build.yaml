@@ -13,6 +13,7 @@ description: >
   pre-roll by Cinema Mode plugins.
 category: "General"
 owner: "adrighem"
+imageUrl: "https://github.com/adrighem/jellyfin-localtrailers/releases/latest/download/logo.png"
 artifacts:
 - "Jellyfin.Plugin.LocalTrailers.dll"
 changelog: >

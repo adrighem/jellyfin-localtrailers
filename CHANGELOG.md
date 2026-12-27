@@ -17,6 +17,7 @@ Initial release for **Jellyfin 12.x** (`targetAbi: 12.0.0.0`, `.NET 10`).
 - **Orchestration & state (`TrailerPipeline` + `TrailerStateStore`)**: End-to-end pipeline with rename-safe JSON state (`trailer-state.json` keyed by library ID, media kind, TMDB ID, and season), `MaxConcurrency` limiting, per-item deduplication, automatic retry (up to 3 attempts), and optional library item refresh (`AutoRefreshLibrary`).
 - **Triggers & REST API**: Library post-scan task (`TrailerLibraryPostScanTask`), daily scheduled task (`TrailerScheduledTask`), and admin REST endpoints (`POST /LocalTrailers/Process/{itemId}`, `POST /LocalTrailers/ProcessLibrary/{libraryId}`, `GET /LocalTrailers/Errors`).
 - **Dashboard UI & diagnostics**: Settings page (`configPage.html`) with library selection, validation, recent error reporting with per-item retry, and optional `DebugMode` writing daily UTC debug logs (`DataFolderPath/logs/debug-<date>.log`) while retaining failed conversion buffers.
+- **Plugin logo**: Gold ticket stub logo (`assets/logo.svg`, exported to `assets/logo.png`) published as release asset `logo.png` and referenced by the repository manifest `imageUrl`, so Jellyfin shows it in the plugin catalog and on the installed plugin card. The release zip bundles `logo.png` and a generated `meta.json` (`imagePath`), so manual installs show it too.
 
 ### Security
 

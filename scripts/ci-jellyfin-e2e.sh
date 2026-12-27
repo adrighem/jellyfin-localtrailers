@@ -7,6 +7,9 @@ if [ "$#" -lt 1 ] || [ ! -f "$1" ]; then
 fi
 
 PLUGIN_DLL="$1"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Version written to meta.json; the image endpoint is addressed by it.
+PLUGIN_VERSION="${PLUGIN_VERSION:-0.0.0.0}"
 PLUGIN_GUID="e7823ea9-08bc-42ef-9eb4-558469c66827"
 PLUGIN_GUID_NODASH="e7823ea908bc42ef9eb4558469c66827"
 CONTAINER_NAME="jf-e2e"
@@ -60,6 +63,12 @@ generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/Showcase Series S02E
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/Trailer.mkv"
 
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
+# Same layout as the release zip: dll + meta.json + logo.png (manual install).
+python3 "$REPO_ROOT/scripts/generate-manifest.py" \
+  --build-yaml "$REPO_ROOT/build.yaml" \
+  --version "$PLUGIN_VERSION" \
+  --meta-output "$CONFIG_DIR/plugins/LocalTrailers/meta.json"
+cp "$REPO_ROOT/assets/logo.png" "$CONFIG_DIR/plugins/LocalTrailers/logo.png"
 chmod -R 777 "$WORK_DIR"
 
 echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:12})..."
@@ -128,6 +137,22 @@ plugin_status="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
 if [ "$plugin_status" != "Active" ]; then
   echo "ERROR: Expected plugin $PLUGIN_GUID status 'Active', got '${plugin_status:-missing}'." >&2
   echo "$plugins_json" >&2
+  exit 1
+fi
+
+echo "Assertion 1b: Checking plugin logo (meta.json imagePath)..."
+plugin_has_image="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
+  map(select((.Id // "" | ascii_downcase | gsub("-"; "")) == $guid)) | .[0].HasImage // false
+')"
+if [ "$plugin_has_image" != "true" ]; then
+  echo "ERROR: Expected plugin HasImage=true, got '$plugin_has_image'." >&2
+  echo "$plugins_json" >&2
+  exit 1
+fi
+image_type="$(curl -fsS -o "$WORK_DIR/plugin-image" -w "%{content_type}" \
+  "$BASE_URL/Plugins/$PLUGIN_GUID/$PLUGIN_VERSION/Image")"
+if [ "$image_type" != "image/png" ] || ! cmp -s "$WORK_DIR/plugin-image" "$REPO_ROOT/assets/logo.png"; then
+  echo "ERROR: Plugin image endpoint did not return assets/logo.png (content type '$image_type')." >&2
   exit 1
 fi
 

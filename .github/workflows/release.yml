@@ -70,7 +70,16 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           ZIP_NAME="local-trailers_${VER}.zip"
           mkdir -p dist
-          zip -j "dist/${ZIP_NAME}" "Jellyfin.Plugin.LocalTrailers/bin/Release/net10.0/Jellyfin.Plugin.LocalTrailers.dll"
+          cp assets/logo.png dist/logo.png
+          # meta.json + logo.png inside the zip give manual installs a logo too.
+          python3 scripts/generate-manifest.py \
+            --build-yaml build.yaml \
+            --version "$VER" \
+            --meta-output dist/meta.json
+          zip -j "dist/${ZIP_NAME}" \
+            "Jellyfin.Plugin.LocalTrailers/bin/Release/net10.0/Jellyfin.Plugin.LocalTrailers.dll" \
+            dist/meta.json \
+            dist/logo.png
           python3 scripts/generate-manifest.py \
             --build-yaml build.yaml \
             --version "$VER" \
@@ -82,6 +91,7 @@ jobs:
 
           - Plugin archive: \`${ZIP_NAME}\`
           - Repository manifest: \`manifest.json\`
+          - Plugin logo (manifest \`imageUrl\`): \`logo.png\`
           EOF
 
       - name: Publish GitHub Release
@@ -92,9 +102,9 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           ZIP_PATH="dist/local-trailers_${VER}.zip"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP_PATH" "dist/manifest.json" --clobber
+            gh release upload "$TAG" "$ZIP_PATH" "dist/manifest.json" "dist/logo.png" --clobber
           else
-            gh release create "$TAG" "$ZIP_PATH" "dist/manifest.json" \
+            gh release create "$TAG" "$ZIP_PATH" "dist/manifest.json" "dist/logo.png" \
               --title "Local Trailers ${VER} (for Jellyfin 12.x)" \
               --notes-file dist/release-notes.md
           fi
