@@ -3,9 +3,9 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (using Jellyfin's 4-part `Major.Minor.Patch.Build` plugin version).
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (Jellyfin plugin versioning: `0.9` for this pre-1.0 release, 4-part `Major.Minor.Patch.Build` thereafter).
 
-## [0.9.0.0] - 2026-12-27
+## [0.9] - 2026-12-27
 
 Initial release for **Jellyfin 12.x** (`targetAbi: 12.0.0.0`, `.NET 10`).
 
