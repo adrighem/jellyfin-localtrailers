@@ -100,6 +100,12 @@ public sealed class JellyfinMediaLibraryAdapter : IMediaLibraryAdapter
     }
 
     /// <inheritdoc />
+    public string? GetLibraryName(Guid libraryId)
+    {
+        return _libraryManager.GetItemById(libraryId)?.Name;
+    }
+
+    /// <inheritdoc />
     public TrailerTargetItem? GetItem(Guid itemId)
     {
         var item = _libraryManager.GetItemById(itemId);

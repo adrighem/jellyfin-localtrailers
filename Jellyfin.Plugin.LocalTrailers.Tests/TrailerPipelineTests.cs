@@ -96,6 +96,114 @@ public sealed class TrailerPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAllAsync_PassesEnabledLibrariesToAdapter_AndLogsScopeAndPerLibraryCounts()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var moviesLibraryId = Guid.NewGuid();
+            var tvLibraryId = Guid.NewGuid();
+            var moviesLibraryIdText = moviesLibraryId.ToString("N");
+            var tvLibraryIdText = tvLibraryId.ToString("N");
+
+            var items = new[]
+            {
+                CreateMovieItem(Path.Combine(tempRoot, "MovieA"), "101", "Movie A") with { LibraryId = moviesLibraryIdText },
+                CreateMovieItem(Path.Combine(tempRoot, "MovieB"), "102", "Movie B") with { LibraryId = moviesLibraryIdText },
+                CreateMovieItem(Path.Combine(tempRoot, "ShowC"), "103", "Show C") with { LibraryId = tvLibraryIdText },
+            };
+
+            var libraryAdapter = new StubMediaLibraryAdapter(
+                items,
+                new Dictionary<Guid, string>
+                {
+                    [moviesLibraryId] = "Movies",
+                    [tvLibraryId] = "TV Shows",
+                });
+
+            var debugLog = new StubDebugLogWriter();
+            var pipeline = CreatePipeline(
+                new PluginConfigurationSnapshot
+                {
+                    TmdbApiKey = "test-key",
+                    DebugMode = true,
+                    EnabledLibraries = [moviesLibraryIdText, tvLibraryIdText],
+                },
+                libraryAdapter,
+                new StubTrailerDiscoveryService(_ => []),
+                new StubTrailerDownloadService((_, tempDirectory) => throw new InvalidOperationException("download must not run")),
+                new StubTrailerConvertService(_ => throw new InvalidOperationException("convert must not run")),
+                new StubTrailerStateStore(),
+                new StubPluginPaths(tempRoot),
+                debugLog);
+
+            var summary = await pipeline.ProcessAllAsync(force: false, progress: null, CancellationToken.None);
+
+            Assert.Equal(3, summary.Processed);
+            Assert.Equal(3, summary.Skipped);
+            Assert.Equal([moviesLibraryIdText, tvLibraryIdText], libraryAdapter.LastEnabledLibraries);
+
+            var messages = debugLog.Messages.ToArray();
+            Assert.Contains(
+                messages,
+                message => message.Contains($"scope=Movies ({moviesLibraryIdText}), TV Shows ({tvLibraryIdText}); eligible items=3.", StringComparison.Ordinal));
+            Assert.Contains(
+                messages,
+                message => message.Contains($"Library Movies ({moviesLibraryIdText}): eligible items=2.", StringComparison.Ordinal));
+            Assert.Contains(
+                messages,
+                message => message.Contains($"Library TV Shows ({tvLibraryIdText}): eligible items=1.", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CleanupDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessAllAsync_WithoutEnabledLibraries_ProcessesAllAndLogsAllLibrariesScope()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var item = CreateMovieItem(Path.Combine(tempRoot, "MovieA"), "101", "Movie A");
+            var libraryAdapter = new StubMediaLibraryAdapter([item]);
+            var debugLog = new StubDebugLogWriter();
+
+            var pipeline = CreatePipeline(
+                new PluginConfigurationSnapshot
+                {
+                    TmdbApiKey = "test-key",
+                    DebugMode = true,
+                },
+                libraryAdapter,
+                new StubTrailerDiscoveryService(_ => []),
+                new StubTrailerDownloadService((_, tempDirectory) => throw new InvalidOperationException("download must not run")),
+                new StubTrailerConvertService(_ => throw new InvalidOperationException("convert must not run")),
+                new StubTrailerStateStore(),
+                new StubPluginPaths(tempRoot),
+                debugLog);
+
+            var summary = await pipeline.ProcessAllAsync(force: false, progress: null, CancellationToken.None);
+
+            Assert.Equal(1, summary.Processed);
+            Assert.Empty(libraryAdapter.LastEnabledLibraries!);
+
+            var messages = debugLog.Messages.ToArray();
+            Assert.Contains(
+                messages,
+                message => message.Contains("scope=all libraries (none explicitly enabled); eligible items=1.", StringComparison.Ordinal));
+            Assert.Contains(
+                messages,
+                message => message.Contains($"Library lib001: eligible items=1.", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CleanupDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
     public async Task ProcessAllAsync_ExistingTrailerSkippedWhenNotForced_AndReplacedWhenForced()
     {
         var tempRoot = CreateTempDirectory();
@@ -912,17 +1020,32 @@ public sealed class TrailerPipelineTests
     private sealed class StubMediaLibraryAdapter : IMediaLibraryAdapter
     {
         private readonly IReadOnlyList<TrailerTargetItem> _items;
+        private readonly IReadOnlyDictionary<Guid, string> _libraryNames;
 
-        public StubMediaLibraryAdapter(IReadOnlyList<TrailerTargetItem> items)
+        public StubMediaLibraryAdapter(
+            IReadOnlyList<TrailerTargetItem> items,
+            IReadOnlyDictionary<Guid, string>? libraryNames = null)
         {
             _items = items;
+            _libraryNames = libraryNames ?? new Dictionary<Guid, string>();
         }
 
         public Action<Guid>? OnRefresh { get; init; }
 
-        public IReadOnlyList<TrailerTargetItem> GetEligibleItems(IReadOnlyList<string> enabledLibraries) => _items;
+        public IReadOnlyList<string>? LastEnabledLibraries { get; private set; }
+
+        public IReadOnlyList<TrailerTargetItem> GetEligibleItems(IReadOnlyList<string> enabledLibraries)
+        {
+            LastEnabledLibraries = enabledLibraries;
+            return _items;
+        }
 
         public IReadOnlyList<TrailerTargetItem> GetLibraryItems(Guid libraryId) => _items;
+
+        public string? GetLibraryName(Guid libraryId)
+        {
+            return _libraryNames.TryGetValue(libraryId, out var name) ? name : null;
+        }
 
         public TrailerTargetItem? GetItem(Guid itemId) => _items.FirstOrDefault(item => item.ItemId == itemId);
 

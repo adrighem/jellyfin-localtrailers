@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Jellyfin plugin versions are always four-part `Major.Minor.Patch.Build`: the dashboard builds the plugin image URL from the assembly version while the server resolves it against the manifest version, so a short version like `0.9` 404s the plugin card image.
 
+## [Unreleased]
+
+### Added
+
+- **Run-start library logging (issue #5)**: `TrailerPipeline.ProcessAllAsync` now logs the effective library scope (resolved library names for explicitly enabled libraries, or "all libraries" when none are selected) and the eligible item count per library, to both the Jellyfin log (info/debug) and the plugin debug log (`DebugMode`). A new `IMediaLibraryAdapter.GetLibraryName` resolves library display names for the log lines.
+
+### Changed
+
+- **Library selection hint (issue #5)**: the settings page now states both semantics explicitly — only checked libraries are processed, and with nothing checked every movie and TV library is processed. Library selection itself was verified correct end-to-end (checked boxes → `EnabledLibraries` → `TopParentIds` filter; empty selection means "all libraries", matching Jellyfin's default query behavior).
+
 ## [0.9.1.0] - 2026-12-27
 
 ### Fixed
