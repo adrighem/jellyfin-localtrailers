@@ -54,13 +54,13 @@ generate_mkv() {
 
 echo "Generating synthetic MKV fixtures..."
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/Showcase Movie (2024).mkv"
-generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/trailer.mkv"
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/Showcase Movie 2 (2025).mkv"
-generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers/trailer.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/Showcase Series S01E01.mkv"
-generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/trailer.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/Showcase Series S02E01.mkv"
-generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/Trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/trailer.mkv"
 
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
 # Same layout as the release zip: dll + meta.json + logo.png (manual install).

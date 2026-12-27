@@ -9,7 +9,7 @@ Jellyfin 12.x plugin that discovers, downloads, and converts trailers for movies
 - **Movies, series, and seasons**: Discovers YouTube trailers via TMDB (`/movie/{id}/videos`, `/tv/{id}/videos`, and `/tv/{id}/season/{n}/episode/1/videos` for seasons).
 - **Language and type ranking**: Ranks candidates by your preferred languages (defaults to `nl, en` when empty), falling back to English (`en`) and then the first available language, preferring `Trailer` over `Teaser`.
 - **Flexible transcoding**: Supports `HevcEac3` (default), `HevcAc3`, and `Copy` profiles, copies compatible `eac3`/`ac3` audio streams via `ffprobe`, and supports `NVENC`, `QSV`, and `VAAPI` hardware acceleration with automatic fallback to software (`libx265`) and `AC3`.
-- **Atomic placement**: Downloads to a temporary buffer and atomically places outputs at `<mediafolder>/trailers/Trailer.mkv` (and `Trailer (2).mkv`, etc. when `MaxTrailersPerItem > 1`).
+- **Atomic placement**: Downloads to a temporary buffer and atomically places outputs at `<mediafolder>/trailers/trailer.mkv` (and `trailer2.mkv`, `trailer3.mkv`, … when `MaxTrailersPerItem > 1`).
 - **Multiple triggers**: Runs automatically on library post-scan, on a daily scheduled task (`03:00`), or on demand via the admin REST API.
 - **Rename-safe state tracking**: Tracks `Done`, `Failed`, and `SkippedNoTrailer` states in `DataFolderPath/trailer-state.json` keyed by library ID, media kind, TMDB ID, and season number, with automatic retry up to 3 attempts.
 - **Quiet logging & diagnostics**: Concise normal logging, optional `DebugMode` (daily UTC logs in `DataFolderPath/logs/` with API key redaction and failed buffer retention), and a **Recent Errors** panel in the dashboard with per-item retry.

@@ -12,7 +12,7 @@
 | # | Topic | Decision |
 |---|---|---|
 | 1 | Target | **Jellyfin 12.x minimum** (current stable: 12.4, .NET 10, targetAbi `12.0.0.0`, TFM `net10.0`) |
-| 2 | File notation | **`trailers/` folder**, any filename (first = `Trailer.mkv`, then `Trailer (2).mkv`, …) — Jellyfin detects anything in `trailers/` as Local Trailer |
+| 2 | File notation | **`trailers/` folder**, filenames `trailer.mkv`, `trailer2.mkv`, `trailer3.mkv`, … — Jellyfin detects anything in `trailers/` as Local Trailer (directory rule), and the names also satisfy Jellyfin's filename rule (exact `trailer` after trimming trailing digits). Renamed 2026-12-27 from `Trailer.mkv`/`Trailer (n).mkv`; pre-rename, so no migration needed — installs with old-named files keep them indexed (directory rule), but the pipeline re-downloads to the new names; delete stale `Trailer*.mkv` files or re-run with `force=true` |
 | 3 | End goal | **Local files** in `trailers/` → Jellyfin indexes as Local Trailer → native **Trailer button** on item detail page (web/Android TV/Swiftfin) + optional Cinema Mode plugin pre-roll |
 | 4 | Season trailers | **Per season: trailer of episode 1** of that season (TMDB: `/tv/{id}/season/{n}/episode/1/videos`) |
 | 5 | Language fallback | Order: preferred language → **English** → first available |
@@ -23,7 +23,7 @@
 | 10 | On-demand | **Scheduled task** (manual run + "all missing") + **REST API** (per item / per library, force flag) |
 | 11 | License | **GPL-3.0** |
 | 12 | Library scope | **Selectable** (list in config), default all movie/series libraries |
-| 13 | Trailers per item | **Default 1 per item, configurable** (max per movie/series/season; multiple = `Trailer.mkv`, `Trailer (2).mkv`, …; native button plays first, rest via Next) |
+| 13 | Trailers per item | **Default 1 per item, configurable** (max per movie/series/season; multiple = `trailer.mkv`, `trailer2.mkv`, …; native button plays first, rest via Next) |
 | 14 | Type fallback | **Trailer → Teaser** (no Clips/Featurettes) |
 | 15 | Auto-refresh | **Configurable** (default on): plugin triggers library/item refresh after download |
 | 16 | TMDB API key | User **already has one**; goes in plugin config field |
@@ -37,7 +37,7 @@
 A Jellyfin 12.x plugin that:
 
 1. Finds the matching trailer for every movie, series and season via TMDB (TMDB ID from Jellyfin metadata).
-2. Downloads it with yt-dlp (best quality) and stores it as `<mediafolder>/trailers/Trailer.mkv`.
+2. Downloads it with yt-dlp (best quality) and stores it as `<mediafolder>/trailers/trailer.mkv` (`trailer2.mkv`, … when more than one).
 3. Converts it to a chosen profile (default HEVC+EAC3) via ffmpeg.
 4. Triggers on: new content / library scan (`ILibraryPostScanTask`), scheduled task, and on-demand (REST API).
 5. Avoids duplicate downloads (target-exists check + state store).
@@ -85,7 +85,7 @@ Item (movie/series/season)
   → filter type (Trailer→Teaser) + language order (preferred → en → first)
   → YouTube ID → yt-dlp download (best quality, temp/buffer)
   → ffmpeg convert per profile (temp output)
-  → atomically move to <mediafolder>/trailers/Trailer.mkv
+  → atomically move to <mediafolder>/trailers/trailer.mkv (trailer2.mkv, …)
   → update state store
   → (configurable) trigger library refresh
 ```
@@ -175,7 +175,7 @@ Item (movie/series/season)
   - `GET /LocalTrailers/Errors` (`?limit=20`, clamped `[1, 100]`)
 - [x] Shared global concurrency semaphore (`MaxConcurrency`) across concurrent pipeline invocations + per-item `_activeItems` deduplication + `ProcessAllAsync` re-entrancy guard.
 - [x] Auto-refresh (`AutoRefreshLibrary`, default on): queues low-priority `IProviderManager.QueueRefresh` per item AFTER persisting `Done` state.
-- [x] Season logic: `<series>/Season X/trailers/Trailer.mkv` (fallback series folder when season path missing): verified in Phase 9 CI E2E on Jellyfin 12.4.0 — `Season 1/trailers/` indexed and exposed via API (`Season 1 local trailers count: 1`); mechanism confirmed in 12.4 source (`Season : Folder`, `BaseItem.ContainingFolderPath`, `FindExtras` picks up `Season X/trailers/`).
+- [x] Season logic: `<series>/Season X/trailers/trailer.mkv` (fallback series folder when season path missing): verified in Phase 9 CI E2E on Jellyfin 12.4.0 — `Season 1/trailers/` indexed and exposed via API (`Season 1 local trailers count: 1`); mechanism confirmed in 12.4 source (`Season : Folder`, `BaseItem.ContainingFolderPath`, `FindExtras` picks up `Season X/trailers/`).
 - **Acceptance:** unit tests verified (`TrailerPipelineTests`, `TrailerStateStoreTests`, `TasksAndApiTests`); live Jellyfin indexing verified in Phase 9 CI.
 
 ### Phase 7 — Logging & debug
@@ -189,7 +189,7 @@ Item (movie/series/season)
 ### Phase 8 — Robustness & edge cases
 - [x] Missing TMDB ID -> clean skip + log.
 - [x] No trailer/teaser in configured languages -> cached `SkippedNoTrailer` (re-evaluated if preferred languages change).
-- [x] User-placed `trailers/Trailer.mkv` preserved unless `force=true`.
+- [x] User-placed `trailers/trailer.mkv` preserved unless `force=true`.
 - [x] State key uses `libraryId + mediaKind + tmdbId [+ season]` (survives folder renames/moves).
 - [x] CancellationToken propagated across discovery, download, convert, atomic move, and pipeline batch.
 - [x] Multi-season series processed per season (ep-1 trailer per season).
@@ -216,7 +216,7 @@ Item (movie/series/season)
 |---|---|---|
 | TMDB discovery movie + series + season (ep1) | ✅ | |
 | Language preference + EN fallback | ✅ | |
-| `trailers/Trailer.mkv` notation | ✅ | |
+| `trailers/trailer.mkv` notation | ✅ | |
 | Presets HEVC+EAC3 / HEVC+AC3 / Copy + HW options | ✅ | more codecs |
 | Triggers: post-scan + scheduled task + REST API | ✅ | |
 | Debug mode + error report | ✅ | |
