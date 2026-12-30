@@ -1,6 +1,10 @@
 ---
 name: "Local Trailers"
 guid: "e7823ea9-08bc-42ef-9eb4-558469c66827"
+# Informational only: release.yml derives the release version from the git tag
+# and pads it to 4-part Major.Minor.Patch.Build. Jellyfin matches the dashboard
+# image URL against the manifest version, which must equal the 4-part assembly
+# version, so releases must never ship a short version like "0.9" (issue #1).
 version: "1.0.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
@@ -13,6 +17,7 @@ description: >
   pre-roll by Cinema Mode plugins.
 category: "General"
 owner: "adrighem"
+imageUrl: "https://github.com/adrighem/jellyfin-localtrailers/releases/latest/download/logo.png"
 artifacts:
 - "Jellyfin.Plugin.LocalTrailers.dll"
 changelog: >
