@@ -17,6 +17,7 @@ Initial release for **Jellyfin 12.x** (`targetAbi: 12.0.0.0`, `.NET 10`).
 - **Orchestration & state (`TrailerPipeline` + `TrailerStateStore`)**: End-to-end pipeline with rename-safe JSON state (`trailer-state.json` keyed by library ID, media kind, TMDB ID, and season), `MaxConcurrency` limiting, per-item deduplication, automatic retry (up to 3 attempts), and optional library item refresh (`AutoRefreshLibrary`).
 - **Triggers & REST API**: Library post-scan task (`TrailerLibraryPostScanTask`), daily scheduled task (`TrailerScheduledTask`), and admin REST endpoints (`POST /LocalTrailers/Process/{itemId}`, `POST /LocalTrailers/ProcessLibrary/{libraryId}`, `GET /LocalTrailers/Errors`).
 - **Dashboard UI & diagnostics**: Settings page (`configPage.html`) with library selection, validation, recent error reporting with per-item retry, and optional `DebugMode` writing daily UTC debug logs (`DataFolderPath/logs/debug-<date>.log`) while retaining failed conversion buffers.
+- **Plugin image (issue #1)**: `assets/logo.png` ships as a release asset and is referenced by `build.yaml` `imageUrl` for the repository manifest; the release zip carries `logo.png` plus a generated `meta.json` (`imagePath`) so both catalog and manual installs show the logo. Release and CI enforce four-part `Major.Minor.Patch.Build` versions everywhere (manifest, assembly, release tag) because a short version 404s the dashboard plugin image; e2e asserts `HasImage` and that the image endpoint returns `logo.png`.
 
 ### Security
 

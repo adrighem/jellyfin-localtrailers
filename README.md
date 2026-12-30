@@ -1,5 +1,7 @@
 # Local Trailers
 
+<p align="center"><img src="assets/logo.png" alt="Local Trailers logo" width="480"></p>
+
 Jellyfin 12.x plugin that discovers, downloads, and converts trailers for movies, series, and seasons via TMDB, `yt-dlp`, and `ffmpeg`, storing them as Jellyfin local trailers in a `trailers/` folder next to your media.
 
 ## Features
@@ -32,7 +34,7 @@ Jellyfin 12.x plugin that discovers, downloads, and converts trailers for movies
 ### Manual Installation
 
 1. Download the release `.zip` from [GitHub Releases](https://github.com/adrighem/jellyfin-localtrailers/releases).
-2. Extract `Jellyfin.Plugin.LocalTrailers.dll` into `<jellyfin-config>/plugins/LocalTrailers/`.
+2. Extract all files (`Jellyfin.Plugin.LocalTrailers.dll`, `meta.json`, `logo.png`) into `<jellyfin-config>/plugins/LocalTrailers/`.
 3. Restart Jellyfin.
 
 ## Configuration & REST API
@@ -71,6 +73,20 @@ dotnet test -c Release
 ```
 
 The build enforces `TreatWarningsAsErrors`, `AnalysisMode=AllEnabledByDefault`, StyleCop/analyzers, and the `VerifyPluginGuid` target (ensuring `build.yaml`, `Plugin.cs`, and `configPage.html` share the same plugin GUID).
+
+### Plugin logo
+
+`assets/logo.svg` is the source, `assets/logo.png` (1920x1080, 16:9 like the official Jellyfin plugin images) is what ships. The release workflow uploads it as `logo.png` and `build.yaml` `imageUrl` points the repository manifest at it, so Jellyfin shows it in the catalog and on the installed plugin card. The release zip also carries `logo.png` plus a generated `meta.json` (`imagePath`), so manual installs show the logo too.
+
+Re-export after editing the SVG:
+
+```bash
+inkscape assets/logo.svg -o assets/logo.png -w 1920 -h 1080 \
+  --export-png-color-mode=RGB_8 --export-png-use-dithering=false
+optipng -o2 assets/logo.png
+```
+
+Jellyfin keeps an already downloaded image with the same file name, so a redesigned logo needs a new file name in `imageUrl` (the bundled image and `meta.json` `imagePath` take the same name).
 
 ## Troubleshooting
 
