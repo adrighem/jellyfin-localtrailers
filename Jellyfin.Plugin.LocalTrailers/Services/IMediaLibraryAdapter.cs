@@ -26,13 +26,6 @@ public interface IMediaLibraryAdapter
     IReadOnlyList<TrailerTargetItem> GetLibraryItems(Guid libraryId);
 
     /// <summary>
-    /// Resolves the display name of a library so log output can reference libraries by name.
-    /// </summary>
-    /// <param name="libraryId">Jellyfin library identifier.</param>
-    /// <returns>The library name, or <c>null</c> when the library no longer exists.</returns>
-    string? GetLibraryName(Guid libraryId);
-
-    /// <summary>
     /// Resolves a single Jellyfin item by ID into a trailer target item, if supported.
     /// </summary>
     /// <param name="itemId">Jellyfin item identifier.</param>

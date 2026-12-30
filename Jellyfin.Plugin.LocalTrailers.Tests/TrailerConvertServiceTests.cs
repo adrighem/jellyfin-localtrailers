@@ -15,9 +15,9 @@ namespace Jellyfin.Plugin.LocalTrailers.Tests;
 public class TrailerConvertServiceTests
 {
     [Theory]
-    [InlineData(1, "trailer.mkv")]
-    [InlineData(2, "trailer2.mkv")]
-    [InlineData(3, "trailer3.mkv")]
+    [InlineData(1, "Trailer.mkv")]
+    [InlineData(2, "Trailer (2).mkv")]
+    [InlineData(3, "Trailer (3).mkv")]
     public void GetTrailerFilePathReturnsExpectedJellyfinPath(int index, string expectedFileName)
     {
         var mediaFolder = Path.Combine(Path.GetTempPath(), "SomeMovie");
@@ -48,7 +48,7 @@ public class TrailerConvertServiceTests
             await File.WriteAllTextAsync(sourcePath, "new-trailer-bytes");
 
             var targetDir = Path.Combine(root, "Movie", "trailers");
-            var targetPath = Path.Combine(targetDir, "trailer.mkv");
+            var targetPath = Path.Combine(targetDir, "Trailer.mkv");
 
             await TrailerPathHelper.AtomicPlaceFileAsync(sourcePath, targetPath, CancellationToken.None);
 
@@ -82,7 +82,7 @@ public class TrailerConvertServiceTests
             Directory.CreateDirectory(targetDir);
 
             var sourcePath = Path.Combine(targetDir, ".temp-trailer.mkv");
-            var targetPath = Path.Combine(targetDir, "trailer.mkv");
+            var targetPath = Path.Combine(targetDir, "Trailer.mkv");
             await File.WriteAllTextAsync(sourcePath, "same-dir-bytes");
 
             await TrailerPathHelper.AtomicPlaceFileAsync(sourcePath, targetPath, CancellationToken.None);
@@ -391,7 +391,7 @@ public class TrailerConvertServiceTests
         try
         {
             var tempDir = Path.Combine(root, "temp");
-            var targetPath = Path.Combine(root, "trailers", "trailer.mkv");
+            var targetPath = Path.Combine(root, "trailers", "Trailer.mkv");
             var runner = new StubProcessRunner(_ => throw new InvalidOperationException("Should not run process."));
             var service = CreateService(runner);
 
@@ -654,7 +654,7 @@ public class TrailerConvertServiceTests
             var sourcePath = Path.Combine(root, "source.mkv");
             await File.WriteAllTextAsync(sourcePath, "payload");
             var targetDir = Path.Combine(root, "Movie", "trailers");
-            var targetPath = Path.Combine(targetDir, "trailer.mkv");
+            var targetPath = Path.Combine(targetDir, "Trailer.mkv");
 
             using var cts = new CancellationTokenSource();
             await cts.CancelAsync();
@@ -720,8 +720,8 @@ public class TrailerConvertServiceTests
             var runner = new ProcessRunner(TimeProvider.System);
             var tempDir = Path.Combine(root, "temp");
             var inputPath = Path.Combine(root, "source.mkv");
-            var hevcTarget = Path.Combine(root, "Movie1", "trailers", "trailer.mkv");
-            var copyTarget = Path.Combine(root, "Movie2", "trailers", "trailer.mkv");
+            var hevcTarget = Path.Combine(root, "Movie1", "trailers", "Trailer.mkv");
+            var copyTarget = Path.Combine(root, "Movie2", "trailers", "Trailer.mkv");
 
             var generateResult = await runner.RunAsync(
                 new ProcessExecutionRequest
@@ -824,7 +824,7 @@ public class TrailerConvertServiceTests
         await File.WriteAllTextAsync(inputPath, "fake-input-video");
 
         var tempDir = Path.Combine(root, "temp");
-        var targetPath = Path.Combine(root, "Movie", "trailers", "trailer.mkv");
+        var targetPath = Path.Combine(root, "Movie", "trailers", "Trailer.mkv");
 
         return (inputPath, targetPath, tempDir);
     }

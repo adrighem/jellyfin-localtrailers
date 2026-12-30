@@ -7,11 +7,6 @@ if [ "$#" -lt 1 ] || [ ! -f "$1" ]; then
 fi
 
 PLUGIN_DLL="$1"
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Version written to meta.json; must equal the assembly version stamped at
-# build time (ci.yml PLUGIN_VERSION), or the dashboard-style image URL below
-# 404s because Jellyfin matches it against the manifest version.
-PLUGIN_VERSION="${PLUGIN_VERSION:-0.0.0.0}"
 PLUGIN_GUID="e7823ea9-08bc-42ef-9eb4-558469c66827"
 PLUGIN_GUID_NODASH="e7823ea908bc42ef9eb4558469c66827"
 CONTAINER_NAME="jf-e2e"
@@ -56,21 +51,15 @@ generate_mkv() {
 
 echo "Generating synthetic MKV fixtures..."
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/Showcase Movie (2024).mkv"
-generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie (2024)/trailers/Trailer.mkv"
 generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/Showcase Movie 2 (2025).mkv"
-generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers/trailer.mkv"
+generate_mkv "$MEDIA_DIR/movies/Showcase Movie 2 (2025)/trailers/Trailer.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/Showcase Series S01E01.mkv"
-generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 1/trailers/Trailer.mkv"
 generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/Showcase Series S02E01.mkv"
-generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/trailer.mkv"
+generate_mkv "$MEDIA_DIR/tv/Showcase Series (2024)/Season 2/trailers/Trailer.mkv"
 
 cp "$PLUGIN_DLL" "$CONFIG_DIR/plugins/LocalTrailers/Jellyfin.Plugin.LocalTrailers.dll"
-# Same layout as the release zip: dll + meta.json + logo.png (manual install).
-python3 "$REPO_ROOT/scripts/generate-manifest.py" \
-  --build-yaml "$REPO_ROOT/build.yaml" \
-  --version "$PLUGIN_VERSION" \
-  --meta-output "$CONFIG_DIR/plugins/LocalTrailers/meta.json"
-cp "$REPO_ROOT/assets/logo.png" "$CONFIG_DIR/plugins/LocalTrailers/logo.png"
 chmod -R 777 "$WORK_DIR"
 
 echo "Starting Jellyfin container (${JELLYFIN_IMAGE:-jellyfin/jellyfin:12})..."
@@ -139,32 +128,6 @@ plugin_status="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
 if [ "$plugin_status" != "Active" ]; then
   echo "ERROR: Expected plugin $PLUGIN_GUID status 'Active', got '${plugin_status:-missing}'." >&2
   echo "$plugins_json" >&2
-  exit 1
-fi
-
-echo "Assertion 1b: Checking plugin logo (meta.json imagePath)..."
-plugin_has_image="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
-  map(select((.Id // "" | ascii_downcase | gsub("-"; "")) == $guid)) | .[0].HasImage // false
-')"
-if [ "$plugin_has_image" != "true" ]; then
-  echo "ERROR: Expected plugin HasImage=true, got '$plugin_has_image'." >&2
-  echo "$plugins_json" >&2
-  exit 1
-fi
-# The dashboard builds the image URL from the version /Plugins reports (the
-# assembly version), not the meta.json version; a mismatch 404s the plugin
-# card image (issue #1), so assert they match and use the API-reported one.
-plugin_api_version="$(echo "$plugins_json" | jq -r --arg guid "$PLUGIN_GUID_NODASH" '
-  map(select((.Id // "" | ascii_downcase | gsub("-"; "")) == $guid)) | .[0].Version // empty
-')"
-if [ "$plugin_api_version" != "$PLUGIN_VERSION" ]; then
-  echo "ERROR: /Plugins reports assembly version '$plugin_api_version' but meta.json has '$PLUGIN_VERSION'; the dashboard image URL would 404 (issue #1)." >&2
-  exit 1
-fi
-image_type="$(curl -fsS -o "$WORK_DIR/plugin-image" -w "%{content_type}" \
-  "$BASE_URL/Plugins/$PLUGIN_GUID/$plugin_api_version/Image")"
-if [ "$image_type" != "image/png" ] || ! cmp -s "$WORK_DIR/plugin-image" "$REPO_ROOT/assets/logo.png"; then
-  echo "ERROR: Plugin image endpoint did not return assets/logo.png (content type '$image_type')." >&2
   exit 1
 fi
 

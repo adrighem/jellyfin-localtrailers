@@ -1,8 +1,0 @@
-{
-  "track_id": "codec_dropdowns_20261230",
-  "type": "feature",
-  "status": "new",
-  "created_at": "2026-12-27T18:08:36Z",
-  "updated_at": "2026-12-30T07:26:27Z",
-  "description": "Replace the single transcode profile dropdown with separate container (mkv/mp4), video codec (h265/h264), and audio codec (eac3/ac3/aac) dropdowns (issue #3)."
-}

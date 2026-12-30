@@ -36,8 +36,8 @@ public static class TrailerPathHelper
 
         var trailersDir = GetTrailersDirectory(mediaFolderPath);
         var fileName = index == 1
-            ? "trailer.mkv"
-            : $"trailer{index.ToString(CultureInfo.InvariantCulture)}.mkv";
+            ? "Trailer.mkv"
+            : $"Trailer ({index.ToString(CultureInfo.InvariantCulture)}).mkv";
 
         return Path.Combine(trailersDir, fileName);
     }

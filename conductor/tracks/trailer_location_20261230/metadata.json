@@ -1,8 +1,0 @@
-{
-  "track_id": "trailer_location_20261230",
-  "type": "feature",
-  "status": "new",
-  "created_at": "2026-12-27T18:08:40Z",
-  "updated_at": "2026-12-30T07:26:27Z",
-  "description": "Make the trailer save location configurable with enumerated layouts (flat trailer.mkv, item-named flat, trailers/ subfolder) (issue #6)."
-}

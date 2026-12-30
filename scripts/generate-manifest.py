@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Jellyfin plugin metadata from build.yaml.
-
-Two outputs, each optional:
-- repository manifest.json (--output): what a Jellyfin plugin repository serves.
-- plugin meta.json (--meta-output): shipped inside the plugin zip, so manual
-  installs get name, version, and logo without a repository.
-"""
+"""Generate a Jellyfin plugin repository manifest.json from build.yaml."""
 
 from __future__ import annotations
 
@@ -16,30 +10,9 @@ import json
 from pathlib import Path
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
 
 _KEY_LINE_RE = re.compile(r"^([A-Za-z0-9_]+)\s*:\s*(.*)$")
-
-_VERSION_RE = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?$")
-
-
-def normalize_version(version: str) -> str:
-    """Pad a version to four numeric parts (Major.Minor.Patch.Build).
-
-    Jellyfin reports the plugin assembly version (always four parts) through
-    the /Plugins API and the dashboard builds the plugin image and
-    enable/disable URLs from it, while the server resolves those URLs against
-    the manifest version. A manifest version like "0.9" therefore 404s the
-    plugin card image (jellyfin-localtrailers issue #1), so every released
-    version must be four parts.
-    """
-    match = _VERSION_RE.match(version.strip())
-    if match is None:
-        raise ValueError(
-            f"version must be one to four dot-separated numbers, got {version!r}"
-        )
-    return ".".join(part if part is not None else "0" for part in match.groups())
 
 
 def parse_build_yaml(path: Path) -> dict[str, str]:
@@ -151,69 +124,6 @@ def load_existing_versions(
     return []
 
 
-_REQUIRED_FIELDS = (
-    "guid",
-    "name",
-    "description",
-    "overview",
-    "owner",
-    "category",
-    "targetAbi",
-)
-
-
-def require_fields(build_fields: dict[str, str]) -> None:
-    """Fail loudly when build.yaml lacks a field both outputs need."""
-    missing = [key for key in _REQUIRED_FIELDS if not build_fields.get(key)]
-    if missing:
-        raise ValueError(f"Missing required build.yaml fields: {', '.join(missing)}")
-
-
-def utc_timestamp() -> str:
-    """Return the current UTC time in the format Jellyfin manifests use."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def image_file_name(build_fields: dict[str, str]) -> str:
-    """Return the file name of build.yaml imageUrl, or an empty string.
-
-    Jellyfin stores a repository image under the last URL segment, so using the
-    same name for the bundled image keeps repository and manual installs alike.
-    """
-    image_url = build_fields.get("imageUrl", "")
-    if not image_url:
-        return ""
-    name = urlsplit(image_url).path.rsplit("/", 1)[-1]
-    if not name:
-        raise ValueError(f"build.yaml imageUrl has no file name: {image_url}")
-    return name
-
-
-def build_meta(build_fields: dict[str, str], version: str) -> dict[str, Any]:
-    """Build the plugin-folder meta.json (Jellyfin PluginManifest)."""
-    require_fields(build_fields)
-    meta: dict[str, Any] = {
-        "category": build_fields["category"],
-        "changelog": build_fields.get("changelog", ""),
-        "description": build_fields["description"],
-        "guid": build_fields["guid"].lower(),
-        "name": build_fields["name"],
-        "overview": build_fields["overview"],
-        "owner": build_fields["owner"],
-        "targetAbi": build_fields["targetAbi"],
-        "timestamp": utc_timestamp(),
-        "version": version,
-        "status": "Active",
-        "autoUpdate": True,
-        "assemblies": [],
-    }
-    # Relative to the plugin folder; Jellyfin refuses paths outside it.
-    image_name = image_file_name(build_fields)
-    if image_name:
-        meta["imagePath"] = image_name
-    return meta
-
-
 def build_manifest(
     build_fields: dict[str, str],
     version: str,
@@ -222,9 +132,12 @@ def build_manifest(
     existing_versions: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Build the Jellyfin repository manifest array."""
-    require_fields(build_fields)
+    required = ("guid", "name", "description", "overview", "owner", "category", "targetAbi")
+    missing = [key for key in required if not build_fields.get(key)]
+    if missing:
+        raise ValueError(f"Missing required build.yaml fields: {', '.join(missing)}")
 
-    timestamp = utc_timestamp()
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     new_version_entry: dict[str, Any] = {
         "version": version,
         "changelog": build_fields.get("changelog", ""),
@@ -245,49 +158,23 @@ def build_manifest(
         "overview": build_fields["overview"],
         "owner": build_fields["owner"],
         "category": build_fields["category"],
+        "versions": [new_version_entry, *deduped_existing],
     }
-    # Optional: Jellyfin shows it in the catalog and copies it next to the
-    # plugin on install (meta.json imagePath).
-    if build_fields.get("imageUrl"):
-        plugin_entry["imageUrl"] = build_fields["imageUrl"]
-    plugin_entry["versions"] = [new_version_entry, *deduped_existing]
     return [plugin_entry]
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Generate Jellyfin plugin repository manifest.json and/or meta.json."
+        description="Generate Jellyfin plugin repository manifest.json."
     )
     parser.add_argument("--build-yaml", type=Path, required=True)
     parser.add_argument("--version", required=True)
-    parser.add_argument(
-        "--meta-output",
-        type=Path,
-        default=None,
-        help="Write the plugin-folder meta.json here.",
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="Write the repository manifest.json here (needs --zip-path, --source-url).",
-    )
-    parser.add_argument("--zip-path", type=Path, default=None)
-    parser.add_argument("--source-url", default=None)
+    parser.add_argument("--zip-path", type=Path, required=True)
+    parser.add_argument("--source-url", required=True)
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--existing-manifest", type=Path, default=None)
-    args = parser.parse_args(argv)
-    if args.output is None and args.meta_output is None:
-        parser.error("nothing to do: give --output and/or --meta-output")
-    if args.output is not None and (args.zip_path is None or not args.source_url):
-        parser.error("--output requires --zip-path and --source-url")
-    return args
-
-
-def write_json(path: Path, data: Any) -> None:
-    """Write data as indented JSON, creating parent folders."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -295,27 +182,25 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if not args.build_yaml.is_file():
         raise FileNotFoundError(f"build.yaml not found: {args.build_yaml}")
-
-    fields = parse_build_yaml(args.build_yaml)
-    version = normalize_version(args.version)
-    if args.meta_output is not None:
-        write_json(args.meta_output, build_meta(fields, version))
-    if args.output is None:
-        return 0
-
     if not args.zip_path.is_file():
         raise FileNotFoundError(f"Plugin zip not found: {args.zip_path}")
+
+    fields = parse_build_yaml(args.build_yaml)
     checksum = compute_md5(args.zip_path)
     existing = load_existing_versions(args.existing_manifest, fields["guid"])
     manifest = build_manifest(
         build_fields=fields,
-        version=version,
+        version=args.version,
         checksum=checksum,
         source_url=args.source_url,
         existing_versions=existing,
     )
 
-    write_json(args.output, manifest)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(manifest, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return 0
 
 

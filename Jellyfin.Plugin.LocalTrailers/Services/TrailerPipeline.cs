@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.LocalTrailers.Configuration;
@@ -99,7 +98,6 @@ public sealed class TrailerPipeline : ITrailerPipeline, IDisposable
         {
             var config = _configurationProvider.GetSnapshot();
             var items = _libraryAdapter.GetEligibleItems(config.EnabledLibraries);
-            await LogRunStartAsync(config, items, cancellationToken).ConfigureAwait(false);
             return await ProcessBatchAsync(items, config, force, progress, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -134,60 +132,6 @@ public sealed class TrailerPipeline : ITrailerPipeline, IDisposable
         }
 
         return await ProcessBatchAsync([item], config, force, progress: null, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task LogRunStartAsync(
-        PluginConfigurationSnapshot config,
-        IReadOnlyList<TrailerTargetItem> items,
-        CancellationToken cancellationToken)
-    {
-        var enabledLibraries = config.EnabledLibraries;
-        var scope = enabledLibraries.Count == 0
-            ? "all libraries (none explicitly enabled)"
-            : string.Join(", ", enabledLibraries.Select(ResolveLibraryLabel));
-
-        _logger.LogInformation(
-            "Trailer run started. Library scope: {Scope}. Eligible items: {ItemCount}.",
-            scope,
-            items.Count);
-
-        await _debugLogWriter.WriteAsync(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"Run start: scope={scope}; eligible items={items.Count}."),
-            config,
-            cancellationToken).ConfigureAwait(false);
-
-        foreach (var group in items.GroupBy(item => item.LibraryId, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
-        {
-            var label = ResolveLibraryLabel(group.Key);
-            _logger.LogDebug("Library {Library}: {ItemCount} eligible item(s).", label, group.Count());
-            await _debugLogWriter.WriteAsync(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Library {label}: eligible items={group.Count()}."),
-                config,
-                cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private string ResolveLibraryLabel(string libraryId)
-    {
-        if (string.IsNullOrWhiteSpace(libraryId))
-        {
-            return "(unknown library)";
-        }
-
-        if (Guid.TryParse(libraryId, out var parsedId))
-        {
-            var name = _libraryAdapter.GetLibraryName(parsedId);
-            if (!string.IsNullOrWhiteSpace(name))
-            {
-                return $"{name} ({libraryId})";
-            }
-        }
-
-        return libraryId;
     }
 
     /// <inheritdoc />

@@ -1,44 +1,5 @@
-# .NET build output
 bin/
 obj/
-artifacts
-publish/
-*.nupkg
-*.snupkg
-
-# .NET test and coverage output
-TestResults/
-*.trx
-*.coverage
-*.coveragexml
-coverage*.xml
-coverage*.json
-
-# IDE and editor
 .vs/
 .idea/
-.vscode/
-*.user
-*.suo
-*.userprefs
-*.DotSettings.user
-*.swp
-*~
-
-# Python (scripts/)
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Local env and logs
-.env
-.env.*
-*.log
+artifacts
