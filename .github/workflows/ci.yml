@@ -28,10 +28,25 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Build solution
-        run: dotnet build -c Release --nologo
+        run: |
+          # Stamp the assembly with the build.yaml version so the version
+          # /Plugins reports matches the manifest meta.json version the e2e
+          # generates (issue #1: a mismatch 404s the dashboard plugin image).
+          VER="$(sed -n 's/^version:[[:space:]]*"\{0,1\}\([0-9][0-9.]*\)"\{0,1\}[[:space:]]*$/\1/p' build.yaml | head -1)"
+          if [ -z "$VER" ]; then
+            echo "ERROR: Could not read version from build.yaml." >&2
+            exit 1
+          fi
+          dotnet build -c Release --nologo \
+            -p:Version="$VER" \
+            -p:AssemblyVersion="$VER" \
+            -p:FileVersion="$VER"
 
       - name: Run tests
         run: dotnet test -c Release --no-build --nologo --verbosity normal --blame-hang-timeout 60s
+
+      - name: Run manifest generation tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Upload plugin DLL
         uses: actions/upload-artifact@v4
