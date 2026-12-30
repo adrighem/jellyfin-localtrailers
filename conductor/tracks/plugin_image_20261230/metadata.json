@@ -1,0 +1,8 @@
+{
+  "track_id": "plugin_image_20261230",
+  "type": "bugfix",
+  "status": "completed",
+  "created_at": "2026-12-27T18:08:34Z",
+  "updated_at": "2026-12-27T19:20:12Z",
+  "description": "Fix missing plugin image in the dashboard (issue #1): enforce four-part manifest versions and ship logo.png as a release asset; fixed in v0.9.1.0."
+}

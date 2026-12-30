@@ -1,0 +1,8 @@
+{
+  "track_id": "mask_tmdb_key_20261230",
+  "type": "feature",
+  "status": "new",
+  "created_at": "2026-12-27T18:08:38Z",
+  "updated_at": "2026-12-30T07:26:27Z",
+  "description": "Mask the TMDB API key in the configuration UI with a show/hide toggle; storage stays plain-text XML (issue #4)."
+}
