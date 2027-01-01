@@ -6,6 +6,7 @@ using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Jellyfin.Plugin.LocalTrailers;
 
@@ -28,5 +29,11 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ITrailerDownloadService, TrailerDownloadService>();
         serviceCollection.AddSingleton<ITrailerConvertService, TrailerConvertService>();
         serviceCollection.AddSingleton<ITrailerPipeline, TrailerPipeline>();
+
+        // Eagerly instantiated as a hosted service so it subscribes to library item events at
+        // startup; the generic host starts it automatically (same mechanism Jellyfin uses for
+        // its own LibraryChangedNotifier).
+        serviceCollection.AddSingleton<TrailerNewItemTrigger>();
+        serviceCollection.AddSingleton<IHostedService>(sp => sp.GetRequiredService<TrailerNewItemTrigger>());
     }
 }

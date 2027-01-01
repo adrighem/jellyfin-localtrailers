@@ -16,6 +16,19 @@
     <PackageReference Include="Jellyfin.Model" Version="12.0.0">
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+    <!--
+      IHostedService is used by TrailerNewItemTrigger to subscribe to library events at
+      startup (same pattern as Jellyfin's own LibraryChangedNotifier). The runtime assembly
+      is provided by the Jellyfin host, so runtime assets are excluded to avoid bundling a
+      duplicate copy.
+    -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11">
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Jellyfin.Plugin.LocalTrailers.Tests" />
   </ItemGroup>
 
   <ItemGroup>
