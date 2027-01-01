@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (using Jellyfin's 4-part `Major.Minor.Patch.Build` plugin version).
 
+## [Unreleased]
+
+### Added
+
+- **Run-start library logging (issue #5, reopened)**: `TrailerPipeline.ProcessAllAsync` logs the effective library scope (resolved library names for explicitly enabled libraries, or "all libraries (none explicitly enabled)" when none are selected) and the eligible item count, to both the Jellyfin log (Information) and the plugin debug log (`DebugMode`), plus per-library eligible item counts at Debug level. This restores the observability added in `29528ea`, which was inadvertently dropped by the 1.0.0.0 release prep (`483b48e`), so zero-eligible-item runs are diagnosable from the server log.
+
+### Changed
+
+- **Library selection hint (issue #5, reopened)**: the settings page again states both semantics explicitly — only checked libraries are processed, and with nothing checked every movie and TV library is processed.
+
 ## [1.0.0.0] - 2026-12-20
 
 Initial release for **Jellyfin 12.x** (`targetAbi: 12.0.0.0`, `.NET 10`).

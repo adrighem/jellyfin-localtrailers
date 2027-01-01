@@ -294,6 +294,8 @@ public sealed class TrailerNewItemTriggerTests
 
         public IReadOnlyList<TrailerTargetItem> GetLibraryItems(Guid libraryId) => [.. Items.Values];
 
+        public string? GetLibraryName(Guid libraryId) => null;
+
         public TrailerTargetItem? GetItem(Guid itemId) => Items.TryGetValue(itemId, out var item) ? item : null;
 
         public Task RefreshItemAsync(Guid itemId, CancellationToken cancellationToken) => Task.CompletedTask;

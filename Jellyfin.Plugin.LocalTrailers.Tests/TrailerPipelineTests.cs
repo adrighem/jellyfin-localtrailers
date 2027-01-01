@@ -9,6 +9,7 @@ using Jellyfin.Plugin.LocalTrailers.Configuration;
 using Jellyfin.Plugin.LocalTrailers.Models;
 using Jellyfin.Plugin.LocalTrailers.Services;
 using Jellyfin.Plugin.LocalTrailers.State;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -815,6 +816,84 @@ public sealed class TrailerPipelineTests
         }
     }
 
+    [Fact]
+    public async Task ProcessAllAsync_LogsRunStartScopeAndEligibleItemCount()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var libraryId = Guid.NewGuid();
+            var item = new TrailerTargetItem
+            {
+                ItemId = Guid.NewGuid(),
+                LibraryId = libraryId.ToString("D"),
+                MediaKind = TrailerMediaKind.Movie,
+                TmdbId = "101",
+                SeasonNumber = null,
+                Title = "Movie A",
+                MediaFolderPath = Path.Combine(tempRoot, "MovieA"),
+            };
+
+            var adapter = new StubMediaLibraryAdapter([item]);
+            adapter.LibraryNames[libraryId] = "Movies";
+
+            var logger = new RecordingLogger<TrailerPipeline>();
+            var debugLogWriter = new StubDebugLogWriter();
+            var pipeline = CreatePipeline(
+                new PluginConfigurationSnapshot { TmdbApiKey = "test-key", EnabledLibraries = [libraryId.ToString("D")], AutoRefreshLibrary = false },
+                adapter,
+                new StubTrailerDiscoveryService(_ => []),
+                new StubTrailerDownloadService((_, _) => string.Empty),
+                new StubTrailerConvertService(_ => { }),
+                new StubTrailerStateStore(),
+                new StubPluginPaths(tempRoot),
+                debugLogWriter,
+                logger);
+
+            await pipeline.ProcessAllAsync(false, null, CancellationToken.None);
+
+            var startEntry = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("Trailer run started.", StringComparison.Ordinal));
+            Assert.Equal(LogLevel.Information, startEntry.Level);
+            Assert.Contains($"Library scope: Movies ({libraryId:D}).", startEntry.Message, StringComparison.Ordinal);
+            Assert.Contains("Eligible items: 1.", startEntry.Message, StringComparison.Ordinal);
+            Assert.Contains(debugLogWriter.Messages, message => message.StartsWith("Run start: scope=Movies", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CleanupDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessAllAsync_LogsAllLibrariesScopeWhenNoLibrariesEnabled()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var logger = new RecordingLogger<TrailerPipeline>();
+            var pipeline = CreatePipeline(
+                new PluginConfigurationSnapshot { TmdbApiKey = "test-key", AutoRefreshLibrary = false },
+                new StubMediaLibraryAdapter([]),
+                new StubTrailerDiscoveryService(_ => []),
+                new StubTrailerDownloadService((_, _) => string.Empty),
+                new StubTrailerConvertService(_ => { }),
+                new StubTrailerStateStore(),
+                new StubPluginPaths(tempRoot),
+                new StubDebugLogWriter(),
+                logger);
+
+            await pipeline.ProcessAllAsync(false, null, CancellationToken.None);
+
+            var startEntry = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("Trailer run started.", StringComparison.Ordinal));
+            Assert.Contains("Library scope: all libraries (none explicitly enabled).", startEntry.Message, StringComparison.Ordinal);
+            Assert.Contains("Eligible items: 0.", startEntry.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CleanupDirectory(tempRoot);
+        }
+    }
+
     private static TrailerPipeline CreatePipeline(
         PluginConfigurationSnapshot snapshot,
         IMediaLibraryAdapter libraryAdapter,
@@ -823,7 +902,8 @@ public sealed class TrailerPipelineTests
         ITrailerConvertService convertService,
         ITrailerStateStore stateStore,
         IPluginPaths pluginPaths,
-        IDebugLogWriter debugLogWriter)
+        IDebugLogWriter debugLogWriter,
+        ILogger<TrailerPipeline>? logger = null)
     {
         return new TrailerPipeline(
             new MutableConfigurationProvider(snapshot),
@@ -835,7 +915,7 @@ public sealed class TrailerPipelineTests
             pluginPaths,
             debugLogWriter,
             TimeProvider.System,
-            NullLogger<TrailerPipeline>.Instance);
+            logger ?? NullLogger<TrailerPipeline>.Instance);
     }
 
     private static TrailerTargetItem CreateMovieItem(string mediaFolderPath, string? tmdbId, string title)
@@ -920,9 +1000,13 @@ public sealed class TrailerPipelineTests
 
         public Action<Guid>? OnRefresh { get; init; }
 
+        public Dictionary<Guid, string> LibraryNames { get; } = [];
+
         public IReadOnlyList<TrailerTargetItem> GetEligibleItems(IReadOnlyList<string> enabledLibraries) => _items;
 
         public IReadOnlyList<TrailerTargetItem> GetLibraryItems(Guid libraryId) => _items;
+
+        public string? GetLibraryName(Guid libraryId) => LibraryNames.TryGetValue(libraryId, out var name) ? name : null;
 
         public TrailerTargetItem? GetItem(Guid itemId) => _items.FirstOrDefault(item => item.ItemId == itemId);
 
