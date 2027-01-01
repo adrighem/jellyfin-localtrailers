@@ -4,7 +4,7 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
-## [~] Track: Trigger trailer download when new media is discovered in the library (issue #12)
+## [x] Track: Trigger trailer download when new media is discovered in the library (issue #12)
 *Link: [./conductor/tracks/postscan_trigger_20261230/](./conductor/tracks/postscan_trigger_20261230/)*
 
 ---

@@ -1,8 +1,8 @@
 {
   "track_id": "postscan_trigger_20261230",
   "type": "bugfix",
-  "status": "in_progress",
+  "status": "completed",
   "created_at": "2026-12-31T00:00:00Z",
-  "updated_at": "2026-12-31T00:00:00Z",
+  "updated_at": "2027-01-01T00:00:00Z",
   "description": "Trigger trailer download immediately when new media is discovered in the library (issue #12): ILibraryPostScanTask only runs on full scans; add an event-driven trigger on ILibraryManager.ItemAdded/ItemUpdated."
 }
