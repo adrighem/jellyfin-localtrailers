@@ -1,7 +1,7 @@
 {
   "track_id": "debug_detail_logging_20270101",
   "type": "bugfix",
-  "status": "in_progress",
+  "status": "completed",
   "created_at": "2027-01-01T00:00:00Z",
   "updated_at": "2027-01-01T00:00:00Z",
   "description": "DebugMode-gated per-step detail (TMDB endpoint, yt-dlp command line, ffmpeg command line) is logged at Debug level and never surfaces in Jellyfin's default Information log (issue #7). Raise to Information and add the missing ffmpeg command-line line."

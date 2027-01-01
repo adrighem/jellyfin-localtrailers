@@ -9,7 +9,7 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
-## [~] Track: Show DebugMode per-step detail in the Jellyfin log (issue #7)
+## [x] Track: Show DebugMode per-step detail in the Jellyfin log (issue #7)
 *Link: [./conductor/tracks/debug_detail_logging_20270101/](./conductor/tracks/debug_detail_logging_20270101/)*
 
 ---
