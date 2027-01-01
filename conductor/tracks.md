@@ -4,6 +4,11 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
+## [~] Track: Trigger trailer download when new media is discovered in the library (issue #12)
+*Link: [./conductor/tracks/postscan_trigger_20261230/](./conductor/tracks/postscan_trigger_20261230/)*
+
+---
+
 ## [~] Track: Fix missing plugin image in the dashboard (issue #1)
 *Link: [./conductor/tracks/plugin_image_20261230/](./conductor/tracks/plugin_image_20261230/)*
 
