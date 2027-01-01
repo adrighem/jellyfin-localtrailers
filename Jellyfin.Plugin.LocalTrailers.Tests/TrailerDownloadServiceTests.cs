@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Jellyfin.Plugin.LocalTrailers.Configuration;
 using Jellyfin.Plugin.LocalTrailers.Models;
 using Jellyfin.Plugin.LocalTrailers.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -369,6 +370,67 @@ public sealed class TrailerDownloadServiceTests
                 () => service.DownloadAsync(CreateCandidate("video123"), tempDir, new PluginConfigurationSnapshot(), CancellationToken.None));
 
             Assert.Empty(Directory.GetFiles(tempDir));
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadAsync_DebugModeEnabled_LogsYtDlpCommandLineAtInformationLevel()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var runner = new StubProcessRunner(request =>
+            {
+                var outputTemplate = GetOutputTemplateArg(request.Arguments);
+                File.WriteAllBytes(outputTemplate.Replace("%(ext)s", "mkv", StringComparison.Ordinal), [1, 2, 3]);
+                return SuccessResult();
+            });
+
+            var logger = new RecordingLogger<TrailerDownloadService>();
+            var service = new TrailerDownloadService(runner, logger);
+            var config = new PluginConfigurationSnapshot { DebugMode = true };
+
+            await service.DownloadAsync(CreateCandidate("dQw4w9WgXcQ"), tempDir, config, CancellationToken.None);
+
+            Assert.Contains(
+                logger.Entries,
+                entry => entry.Level == LogLevel.Information
+                    && entry.Message.Contains("Executing yt-dlp", StringComparison.Ordinal)
+                    && entry.Message.Contains("--no-playlist", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CleanupDirectory(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadAsync_DebugModeDisabled_DoesNotLogYtDlpCommandLineAtInformationLevel()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var runner = new StubProcessRunner(request =>
+            {
+                var outputTemplate = GetOutputTemplateArg(request.Arguments);
+                File.WriteAllBytes(outputTemplate.Replace("%(ext)s", "mkv", StringComparison.Ordinal), [1, 2, 3]);
+                return SuccessResult();
+            });
+
+            var logger = new RecordingLogger<TrailerDownloadService>();
+            var service = new TrailerDownloadService(runner, logger);
+            var config = new PluginConfigurationSnapshot { DebugMode = false };
+
+            await service.DownloadAsync(CreateCandidate("dQw4w9WgXcQ"), tempDir, config, CancellationToken.None);
+
+            Assert.DoesNotContain(
+                logger.Entries,
+                entry => entry.Level == LogLevel.Information
+                    && entry.Message.Contains("Executing yt-dlp", StringComparison.Ordinal));
         }
         finally
         {

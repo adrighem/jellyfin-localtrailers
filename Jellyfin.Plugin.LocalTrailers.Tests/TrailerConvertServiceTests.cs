@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Jellyfin.Plugin.LocalTrailers.Configuration;
 using Jellyfin.Plugin.LocalTrailers.Models;
 using Jellyfin.Plugin.LocalTrailers.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -122,6 +123,69 @@ public class TrailerConvertServiceTests
             AssertSequenceContains(call.Arguments, "-c", "copy");
             Assert.DoesNotContain("-hwaccel", call.Arguments);
             Assert.Equal("copied-mkv", await File.ReadAllTextAsync(targetPath));
+        }
+        finally
+        {
+            DeleteDirectorySafe(root);
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAndPlaceAsync_DebugModeEnabled_LogsFfmpegCommandLineAtInformationLevel()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var (inputPath, targetPath, tempDir) = await CreateTestPathsAsync(root);
+            var runner = new StubProcessRunner(req =>
+            {
+                WriteFakeFfmpegOutput(req.Arguments, "copied-mkv");
+                return OkResult();
+            });
+
+            var logger = new RecordingLogger<TrailerConvertService>();
+            var service = new TrailerConvertService(runner, logger);
+            await service.ConvertAndPlaceAsync(
+                new TrailerConvertRequest { InputPath = inputPath, TargetPath = targetPath, TempDirectory = tempDir },
+                CreateConfig(profile: TranscodeProfile.Copy, debugMode: true),
+                CancellationToken.None);
+
+            Assert.Contains(
+                logger.Entries,
+                entry => entry.Level == LogLevel.Information
+                    && entry.Message.Contains("Executing ffmpeg", StringComparison.Ordinal)
+                    && entry.Message.Contains("-c copy", StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteDirectorySafe(root);
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAndPlaceAsync_DebugModeDisabled_DoesNotLogFfmpegCommandLineAtInformationLevel()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var (inputPath, targetPath, tempDir) = await CreateTestPathsAsync(root);
+            var runner = new StubProcessRunner(req =>
+            {
+                WriteFakeFfmpegOutput(req.Arguments, "copied-mkv");
+                return OkResult();
+            });
+
+            var logger = new RecordingLogger<TrailerConvertService>();
+            var service = new TrailerConvertService(runner, logger);
+            await service.ConvertAndPlaceAsync(
+                new TrailerConvertRequest { InputPath = inputPath, TargetPath = targetPath, TempDirectory = tempDir },
+                CreateConfig(profile: TranscodeProfile.Copy, debugMode: false),
+                CancellationToken.None);
+
+            Assert.DoesNotContain(
+                logger.Entries,
+                entry => entry.Level == LogLevel.Information
+                    && entry.Message.Contains("Executing ffmpeg", StringComparison.Ordinal));
         }
         finally
         {

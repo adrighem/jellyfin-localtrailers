@@ -485,6 +485,16 @@ public sealed class TrailerConvertService : ITrailerConvertService
             sourceAudioCodec,
             debugMode);
 
+        if (debugMode)
+        {
+            // Information (not Debug) so DebugMode detail is visible in Jellyfin's stock
+            // Information-level log (issue #7).
+            _logger.LogInformation(
+                "Executing ffmpeg: {Executable} {Arguments}",
+                ffmpegExecutable,
+                string.Join(' ', args));
+        }
+
         var request = new ProcessExecutionRequest
         {
             Executable = ffmpegExecutable,

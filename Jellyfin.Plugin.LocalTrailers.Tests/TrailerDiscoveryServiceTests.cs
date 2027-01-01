@@ -180,7 +180,7 @@ public class TrailerDiscoveryServiceTests
                 CancellationToken.None));
 
         Assert.DoesNotContain(SecretApiKey, ex.Message, StringComparison.Ordinal);
-        Assert.All(logger.Messages, msg => Assert.DoesNotContain(SecretApiKey, msg, StringComparison.Ordinal));
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretApiKey, entry.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class TrailerDiscoveryServiceTests
         var candidate = Assert.Single(result);
         Assert.Equal("ok123", candidate.Key);
         Assert.Equal([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(2)], timeProvider.RecordedDelays);
-        Assert.All(logger.Messages, msg => Assert.DoesNotContain(SecretApiKey, msg, StringComparison.Ordinal));
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretApiKey, entry.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class TrailerDiscoveryServiceTests
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)], timeProvider.RecordedDelays);
         Assert.Null(ex.InnerException);
         Assert.DoesNotContain(SecretApiKey, ex.Message, StringComparison.Ordinal);
-        Assert.All(logger.Messages, msg => Assert.DoesNotContain(SecretApiKey, msg, StringComparison.Ordinal));
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretApiKey, entry.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -272,6 +272,43 @@ public class TrailerDiscoveryServiceTests
                 new TrailerRequest { MediaKind = TrailerMediaKind.Movie, TmdbId = "550" },
                 CreateConfig(),
                 cts.Token));
+    }
+
+    [Fact]
+    public async Task DebugModeEnabled_LogsTmdbEndpointAtInformationLevel()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => JsonResponse("""{"results":[]}"""));
+        var logger = new RecordingLogger<TrailerDiscoveryService>();
+        var service = CreateService(handler, logger);
+
+        await service.DiscoverAsync(
+            new TrailerRequest { MediaKind = TrailerMediaKind.Movie, TmdbId = "550", Title = "Fight Club" },
+            CreateConfig(debugMode: true),
+            CancellationToken.None);
+
+        Assert.Contains(
+            logger.Entries,
+            entry => entry.Level == LogLevel.Information
+                && entry.Message.Contains("/movie/550/videos", StringComparison.Ordinal));
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretApiKey, entry.Message, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DebugModeDisabled_DoesNotLogTmdbEndpointAtInformationLevel()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => JsonResponse("""{"results":[]}"""));
+        var logger = new RecordingLogger<TrailerDiscoveryService>();
+        var service = CreateService(handler, logger);
+
+        await service.DiscoverAsync(
+            new TrailerRequest { MediaKind = TrailerMediaKind.Movie, TmdbId = "550", Title = "Fight Club" },
+            CreateConfig(debugMode: false),
+            CancellationToken.None);
+
+        Assert.DoesNotContain(
+            logger.Entries,
+            entry => entry.Level == LogLevel.Information
+                && entry.Message.Contains("/movie/550/videos", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -348,26 +385,6 @@ public class TrailerDiscoveryServiceTests
             }
 
             return Task.FromResult(responder(request, cancellationToken));
-        }
-    }
-
-    private sealed class RecordingLogger<T> : ILogger<T>
-    {
-        public List<string> Messages { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel,
-            EventId eventId,
-            TState state,
-            Exception? exception,
-            Func<TState, Exception?, string> formatter)
-        {
-            Messages.Add(formatter(state, exception));
         }
     }
 

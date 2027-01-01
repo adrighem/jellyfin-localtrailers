@@ -67,7 +67,9 @@ public sealed partial class TrailerDownloadService : ITrailerDownloadService
 
         if (config.DebugMode)
         {
-            _logger.LogDebug(
+            // Information (not Debug) so DebugMode detail is visible in Jellyfin's stock
+            // Information-level log (issue #7).
+            _logger.LogInformation(
                 "Executing yt-dlp: {Executable} {Arguments}",
                 executable,
                 string.Join(' ', arguments));
@@ -94,7 +96,7 @@ public sealed partial class TrailerDownloadService : ITrailerDownloadService
 
         if (config.DebugMode)
         {
-            _logger.LogDebug(
+            _logger.LogInformation(
                 "yt-dlp finished with exit code {ExitCode} in {DurationMs}ms (TimedOut={TimedOut}). Stdout tail: {StdoutTail}; Stderr tail: {StderrTail}",
                 result.ExitCode,
                 result.Duration.TotalMilliseconds,

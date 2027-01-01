@@ -9,6 +9,11 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
+## [~] Track: Show DebugMode per-step detail in the Jellyfin log (issue #7)
+*Link: [./conductor/tracks/debug_detail_logging_20270101/](./conductor/tracks/debug_detail_logging_20270101/)*
+
+---
+
 ## [~] Track: Fix missing plugin image in the dashboard (issue #1)
 *Link: [./conductor/tracks/plugin_image_20261230/](./conductor/tracks/plugin_image_20261230/)*
 

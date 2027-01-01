@@ -80,7 +80,9 @@ public sealed partial class TrailerDiscoveryService : ITrailerDiscoveryService
 
         if (config.DebugMode)
         {
-            _logger.LogDebug("Discovering TMDB trailers at {Endpoint} for {Title}.", endpointPath, request.Title ?? request.TmdbId);
+            // Information (not Debug) so DebugMode detail is visible in Jellyfin's stock
+            // Information-level log; the API key stays out of the message (issue #7).
+            _logger.LogInformation("Discovering TMDB trailers at {Endpoint} for {Title}.", endpointPath, request.Title ?? request.TmdbId);
         }
 
         var videos = await FetchVideosAsync(requestUri, endpointPath, cancellationToken).ConfigureAwait(false);
@@ -93,7 +95,7 @@ public sealed partial class TrailerDiscoveryService : ITrailerDiscoveryService
 
         if (config.DebugMode)
         {
-            _logger.LogDebug(
+            _logger.LogInformation(
                 "TMDB discovery at {Endpoint} returned {RawCount} videos; selected {SelectedCount} candidate(s).",
                 endpointPath,
                 videos.Count,
