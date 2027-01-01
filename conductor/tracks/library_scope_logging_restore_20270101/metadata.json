@@ -1,0 +1,8 @@
+{
+  "track_id": "library_scope_logging_restore_20270101",
+  "type": "bugfix",
+  "status": "in_progress",
+  "created_at": "2027-01-01T00:00:00Z",
+  "updated_at": "2027-01-01T00:00:00Z",
+  "description": "Issue #5 reopened (bolderbast repro on 0.9.1: 2 libraries selected, scheduled task Processed=0 in 88ms with Skipped=0). The observability fix from 29528ea (run-start library scope logging + clarified selection hint) was reverted by release prep 483b48e. Restore it so zero-eligible-item runs are diagnosable."
+}

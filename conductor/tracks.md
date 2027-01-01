@@ -4,6 +4,11 @@ This file tracks all major tracks for the project. Each track has its own detail
 
 ---
 
+## [~] Track: Restore run-start library scope logging and selection hint (issue #5 reopened)
+*Link: [./conductor/tracks/library_scope_logging_restore_20270101/](./conductor/tracks/library_scope_logging_restore_20270101/)*
+
+---
+
 ## [x] Track: Trigger trailer download when new media is discovered in the library (issue #12)
 *Link: [./conductor/tracks/postscan_trigger_20261230/](./conductor/tracks/postscan_trigger_20261230/)*
 
