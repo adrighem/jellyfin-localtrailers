@@ -238,6 +238,12 @@ echo "$tasks_json" | jq -e 'any(.[]; .Key == "LocalTrailersDownloadMissing")' >/
   exit 1
 }
 
+echo "Assertion 5b: Checking new-item trigger hosted service started (issue #12 wiring)..."
+if ! docker exec "$CONTAINER_NAME" grep -rq "new-item trigger subscribed to library item events" /config/log/ 2>/dev/null; then
+  echo "ERROR: Container logs do not contain the new-item trigger startup line; the hosted service did not start." >&2
+  exit 1
+fi
+
 echo "Assertion 6: Adding virtual libraries and verifying local trailer indexing..."
 curl -fsS -X POST "$BASE_URL/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fmedia%2Fmovies&refreshLibrary=false" \
   "${AUTH_ARGS[@]}" \

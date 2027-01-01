@@ -100,7 +100,9 @@ public sealed class TrailerNewItemTrigger : IHostedService
     {
         _libraryManager.ItemAdded += OnItemAdded;
         _libraryManager.ItemUpdated += OnItemUpdated;
-        _logger.LogDebug("Local trailers new-item trigger subscribed to library item events.");
+
+        // Information (not Debug) so the wiring is verifiable in stock server logs and CI.
+        _logger.LogInformation("Local trailers new-item trigger subscribed to library item events.");
         return Task.CompletedTask;
     }
 
